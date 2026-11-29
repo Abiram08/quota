@@ -12,7 +12,6 @@ account, no server and no telemetry.
 - [Features](#features)
 - [Requirements](#requirements)
 - [Installation](#installation)
-- [Verifying a build](#verifying-a-build)
 - [Beta](#beta)
 - [Known issues](#known-issues-beta)
 - [Feedback](#feedback)
@@ -89,18 +88,6 @@ cargo build --release
 
 Binaries are in `target\release\`. Run `cargo install --path crates/cli` to put
 `quota.exe` on your `PATH`.
-
-## Verifying a build
-
-| Command | Purpose |
-|---------|---------|
-| `quota-tray --doctor` | JSON health: paths, tools, account states, snapshot age |
-| `scripts\verify-quota.ps1` | Build, doctor, tests, clippy, bench-popup |
-| `quota-tray --bench-popup out.txt` | Memory and idle CPU with popup closed |
-
-**Onboarding A/B** (local only): in `config.toml`, set `[experiments] onboarding = "auto_connect"` (variant A) or `"empty_home"` (variant B).
-
-**Performance:** `token_scan_interval_secs` (default 900) controls how often Claude/Codex session logs are re-read; limit polls still follow `poll_interval_secs`.
 
 ## Beta
 
@@ -317,6 +304,7 @@ Settings changes are saved to `config.toml`. You can also edit it directly:
 
 ```toml
 poll_interval_secs = 180              # 60 or more; failures back off up to 30 minutes
+token_scan_interval_secs = 900        # how often Claude and Codex logs are re-read
 theme = "system"                      # system, light or dark
 usage_mode = "left"                   # left or used
 reset_timers = "relative"             # relative (countdown) or absolute (clock)
@@ -410,20 +398,9 @@ folder, which git ignores.
 
 ## Performance
 
-Measured on the development machine with release builds (2026-11-21), three
-runs of `quota-tray --bench-popup`, which opens the home list. Open times
-vary from run to run, so they are given as ranges.
-
-| Measure | Result |
-|---|---|
-| `quota-tray.exe` size | 12.3 MB, including the UI renderer and SQLite |
-| `quota.exe` size | 2.3 MB |
-| Popup first open | 93–243 ms |
-| Popup reopen | 28–32 ms |
-| Private memory, popup open | 3.7 MB |
-| Private memory, popup closed | 0.2 MB |
-| Idle CPU, popup closed | 0–16 ms over 30 s |
-| `quota tokens list`, cached | About 40 ms |
+The popup exists only while it is open, and there is no WebView. Published
+timing and memory numbers are not listed here yet. To measure a build on
+your own machine, run `quota-tray --bench-popup out.txt`.
 
 ## Support the project
 
