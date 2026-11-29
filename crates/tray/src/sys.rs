@@ -139,15 +139,18 @@ pub fn set_autostart(on: bool) -> bool {
 
 /// Opens a file or folder with its default handler (or `program` if given).
 pub fn shell_open(program: Option<&str>, target: &std::path::Path) {
-    let target = wide(&target.display().to_string());
     let verb = wide("open");
     unsafe {
         match program {
             Some(p) => {
+                // As one quoted argument, so a path with spaces stays whole.
+                // Windows paths cannot contain '"'.
+                let arg = wide(&format!("\"{}\"", target.display()));
                 let p = wide(p);
-                ShellExecuteW(std::ptr::null_mut(), verb.as_ptr(), p.as_ptr(), target.as_ptr(), std::ptr::null(), SW_SHOWNORMAL);
+                ShellExecuteW(std::ptr::null_mut(), verb.as_ptr(), p.as_ptr(), arg.as_ptr(), std::ptr::null(), SW_SHOWNORMAL);
             }
             None => {
+                let target = wide(&target.display().to_string());
                 ShellExecuteW(std::ptr::null_mut(), verb.as_ptr(), target.as_ptr(), std::ptr::null(), std::ptr::null(), SW_SHOWNORMAL);
             }
         }

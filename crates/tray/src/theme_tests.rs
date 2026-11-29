@@ -63,7 +63,7 @@ fn theme_contrast() {
         ("bar-hot", "card", 4.5),
         ("primary-text", "primary", 4.5),
         // Bars and rings are graphics: 3:1 against their track.
-        ("bar-ok", "track", 3.0),
+        ("bar-used", "track", 3.0),
         ("bar-low", "track", 3.0),
         ("bar-hot", "track", 3.0),
     ] {

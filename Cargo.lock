@@ -3496,7 +3496,7 @@ dependencies = [
 
 [[package]]
 name = "quota"
-version = "1.0.0"
+version = "1.0.0-beta.1"
 dependencies = [
  "quota-core",
  "serde",
@@ -3506,7 +3506,7 @@ dependencies = [
 
 [[package]]
 name = "quota-core"
-version = "1.0.0"
+version = "1.0.0-beta.1"
 dependencies = [
  "basic-toml",
  "rusqlite",
@@ -3518,9 +3518,11 @@ dependencies = [
 
 [[package]]
 name = "quota-tray"
-version = "1.0.0"
+version = "1.0.0-beta.1"
 dependencies = [
  "quota-core",
+ "serde",
+ "serde_json",
  "slint",
  "slint-build",
  "windows-sys 0.61.2",

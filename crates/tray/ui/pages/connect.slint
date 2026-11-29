@@ -15,58 +15,66 @@ component ProviderChoice inherits Rectangle {
     in property <ConnectorData> c;
     in property <bool> open: false;
     callback toggled();
-    background: touch.pressed ? Theme.press : touch.has-hover ? Theme.hover : transparent;
-    animate background { duration: Theme.motion-hover; }
-    accessible-role: button;
-    accessible-label: root.c.label + ", " + root.c.state + (root.open ? ". " + root.c.how : "");
-    accessible-action-default => { root.toggled(); }
+    callback open-link(string);
     VerticalLayout {
-        HorizontalLayout {
+        // Only the header toggles. The sign-in link below has its own click.
+        // An explicit 44px row: a Rectangle does not take its height from
+        // the layout inside it, and the rows collapsed without it.
+        header := Rectangle {
             min-height: Theme.row-height;
-            padding-left: Theme.gutter;
-            padding-right: Theme.gutter;
-            spacing: Theme.space-12;
-            VerticalLayout {
-                alignment: center;
-                LogoGlyph {
-                    logo: root.c.logo;
-                    initial: root.c.initial;
-                    size: Theme.icon;
-                    tint: Brand.tint(root.c.logo);
+            background: touch.pressed ? Theme.press : touch.has-hover ? Theme.hover : transparent;
+            animate background { duration: Theme.motion-hover; easing: ease; }
+            accessible-role: button;
+            accessible-label: root.c.label + ", " + root.c.state + (root.open ? ". " + root.c.how : "");
+            accessible-action-default => { root.toggled(); }
+            HorizontalLayout {
+                padding-left: Theme.gutter;
+                padding-right: Theme.gutter;
+                spacing: Theme.space-12;
+                VerticalLayout {
+                    alignment: center;
+                    LogoGlyph {
+                        logo: root.c.logo;
+                        initial: root.c.initial;
+                        size: Theme.icon;
+                        tint: Brand.tint(root.c.logo);
+                    }
+                }
+                Text {
+                    text: root.c.label;
+                    color: Theme.text;
+                    font-family: Theme.font-family;
+                    font-size: Theme.font-body;
+                    font-weight: Theme.weight-medium;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                Text {
+                    text: root.c.state;
+                    color: Theme.text-secondary;
+                    font-family: Theme.font-family;
+                    font-size: Theme.font-meta;
+                    vertical-alignment: center;
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Image {
+                        source: root.open ? @image-url("../icons/lucide-chevron-down.svg") : @image-url("../icons/lucide-chevron-right.svg");
+                        colorize: Theme.text-dim;
+                        width: Theme.icon;
+                        height: Theme.icon;
+                        accessible-role: none;
+                    }
                 }
             }
-            Text {
-                text: root.c.label;
-                color: Theme.text;
-                font-family: Theme.font-family;
-                font-size: Theme.font-body;
-                font-weight: Theme.weight-medium;
-                vertical-alignment: center;
-                horizontal-stretch: 1;
-            }
-            Text {
-                text: root.c.state;
-                color: Theme.text-secondary;
-                font-family: Theme.font-family;
-                font-size: Theme.font-meta;
-                vertical-alignment: center;
-            }
-            VerticalLayout {
-                alignment: center;
-                Image {
-                    source: root.open ? @image-url("../icons/lucide-chevron-down.svg") : @image-url("../icons/lucide-chevron-right.svg");
-                    colorize: Theme.text-dim;
-                    width: Theme.icon;
-                    height: Theme.icon;
-                    accessible-role: none;
-                }
-            }
+            touch := TouchArea { mouse-cursor: pointer; clicked => { root.toggled(); } }
         }
         // The note starts on the name's edge: gutter + icon + 12.
-        if root.open: HorizontalLayout {
+        if root.open: VerticalLayout {
             padding-left: Theme.gutter + Theme.icon + Theme.space-12;
             padding-right: Theme.gutter;
             padding-bottom: Theme.space-12;
+            spacing: Theme.space-8;
             Text {
                 text: root.c.how;
                 color: Theme.text-secondary;
@@ -74,9 +82,18 @@ component ProviderChoice inherits Rectangle {
                 font-size: Theme.font-meta;
                 wrap: word-wrap;
             }
+            // The page's one button style, outlined, with an arrow that says
+            // it leaves for the browser. It starts on the note's edge.
+            if root.c.link-url != "": HorizontalLayout {
+                alignment: start;
+                Button {
+                    text: root.c.link-label;
+                    icon: @image-url("../icons/lucide-arrow-up-right.svg");
+                    clicked => { root.open-link(root.c.link-url); }
+                }
+            }
         }
     }
-    touch := TouchArea { mouse-cursor: pointer; clicked => { root.toggled(); } }
 }
 
 export component ConnectPage inherits VerticalLayout {
@@ -87,26 +104,31 @@ export component ConnectPage inherits VerticalLayout {
     in property <string> summary;
     // Work-area height. The list gives up space so the action stays visible.
     in property <length> window-limit: 800px;
+    // Preview only. The live popup leaves this at -1, so every row starts closed.
+    in property <int> start-row: -1;
     callback check-again();
     callback done();
+    callback open-link(string);
     padding: Theme.gutter;
     spacing: Theme.space-16;
 
     header := PageHeader {
         title: "Add account";
-        subtitle: "Sign in to a tool, then check again.";
+        // One line: a wrapped subtitle is measured short and runs under the list.
+        subtitle: "Quota reads the sign-ins already on this PC.";
         back-clicked => { root.done(); }
     }
 
-    property <int> open-row: -1;
-    property <length> list-cap: max(Theme.row-height * 3, root.window-limit - header.preferred-height - foot.preferred-height - 2 * Theme.gutter - 2 * Theme.space-16);
+    property <int> open-row: root.start-row;
+    property <length> list-cap: max(Theme.row-height * 3, root.window-limit - header.preferred-height - foot.preferred-height - 2 * Theme.gutter - 2 * Theme.space-16 - Theme.space-2);
     Rectangle {
-        height: min(list.preferred-height, root.list-cap);
+        // +2px: room for the card's shadow layers under its edge.
+        height: min(list.preferred-height, root.list-cap) + Theme.space-2;
         clip: true;
         Flickable {
             width: 100%;
             height: 100%;
-            content-height: list.preferred-height;
+            content-height: list.preferred-height + Theme.space-2;
             list := Card {
                 width: parent.width;
                 VerticalLayout {
@@ -116,6 +138,7 @@ export component ConnectPage inherits VerticalLayout {
                             c: c;
                             open: root.open-row == i;
                             toggled => { root.open-row = root.open-row == i ? -1 : i; }
+                            open-link(url) => { root.open-link(url); }
                         }
                     }
                 }

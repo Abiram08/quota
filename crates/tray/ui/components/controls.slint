@@ -2,9 +2,11 @@
 // theme.slint: controls are 32px, icons 16px, and a pressed or hovered
 // control only changes its fill, never its size, so nothing moves.
 
-import { Theme } from "../theme.slint";
+import { Theme, Motion } from "../theme.slint";
 
-// Two to four choices in one track. The selected one is a raised thumb.
+// Two to four choices in one track. The selected one is a raised thumb
+// that carries its own copy of the labels, clipped to itself: as it slides,
+// fill and text change together (Emil Kowalski's tab indicator).
 export component Segmented inherits Rectangle {
     in property <[string]> items;
     in-out property <int> current;
@@ -18,36 +20,25 @@ export component Segmented inherits Rectangle {
     property <int> count: max(root.items.length, 1);
     property <length> item-w: (root.width - 2 * root.pad) / root.count;
 
-    // Hidden when nothing is selected (current = -1).
-    if root.current >= 0: Rectangle {
-        x: root.pad + root.current * root.item-w;
-        y: root.pad;
-        width: root.item-w;
-        height: parent.height - 2 * root.pad;
-        background: Theme.thumb;
-        border-radius: Theme.radius-thumb;
-        animate x { duration: Theme.motion-tab; easing: cubic-bezier(0.2, 0, 0, 1); }
-    }
-
+    // The labels at rest, and the hit areas.
     HorizontalLayout {
         padding: root.pad;
         for item[i] in root.items: Rectangle {
-            property <bool> active: i == root.current;
             min-width: 0;
             preferred-width: 0;
             horizontal-stretch: 1;
             accessible-role: tab;
             accessible-label: item;
-            accessible-item-selected: self.active;
+            accessible-item-selected: i == root.current;
             Text {
                 text: item;
-                color: parent.active || touch.has-hover ? Theme.text : Theme.text-secondary;
+                color: touch.has-hover ? Theme.text : Theme.text-secondary;
                 font-family: Theme.font-family;
                 font-size: Theme.font-body;
                 font-weight: Theme.weight-medium;
                 horizontal-alignment: center;
                 vertical-alignment: center;
-                animate color { duration: Theme.motion-hover; }
+                animate color { duration: Theme.motion-hover; easing: ease; }
             }
             touch := TouchArea {
                 mouse-cursor: pointer;
@@ -55,6 +46,37 @@ export component Segmented inherits Rectangle {
                     root.current = i;
                     root.selected(i);
                 }
+            }
+        }
+    }
+
+    // The thumb. Hidden when nothing is selected (current = -1).
+    if root.current >= 0: thumb := Rectangle {
+        x: root.pad + root.current * root.item-w;
+        y: root.pad;
+        width: root.item-w;
+        height: parent.height - 2 * root.pad;
+        background: Theme.thumb;
+        border-radius: Theme.radius-thumb;
+        clip: true;
+        animate x { duration: Theme.motion-tab; easing: Motion.ease-in-out; }
+        HorizontalLayout {
+            x: root.pad - thumb.x;
+            y: 0;
+            width: root.width - 2 * root.pad;
+            height: thumb.height;
+            for item in root.items: Text {
+                min-width: 0;
+                preferred-width: 0;
+                horizontal-stretch: 1;
+                text: item;
+                color: Theme.text;
+                font-family: Theme.font-family;
+                font-size: Theme.font-body;
+                font-weight: Theme.weight-medium;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                accessible-role: none;
             }
         }
     }
@@ -70,7 +92,7 @@ export component IconButton inherits Rectangle {
     height: Theme.control-height;
     border-radius: Theme.radius-control;
     background: touch.pressed ? Theme.press : touch.has-hover ? Theme.hover : transparent;
-    animate background { duration: Theme.motion-hover; }
+    animate background { duration: Theme.motion-hover; easing: ease; }
     accessible-role: button;
     accessible-label: root.label;
     accessible-action-default => { root.clicked(); }
@@ -80,7 +102,7 @@ export component IconButton inherits Rectangle {
         width: Theme.icon;
         height: Theme.icon;
         accessible-role: none;
-        animate colorize { duration: Theme.motion-hover; }
+        animate colorize { duration: Theme.motion-hover; easing: ease; }
     }
     touch := TouchArea {
         mouse-cursor: pointer;
@@ -129,7 +151,7 @@ export component Switch inherits Rectangle {
     height: Theme.switch-height;
     border-radius: self.height / 2;
     background: root.on ? Theme.switch-on : (root.hot || touch.has-hover ? Theme.text-dim : Theme.control-edge);
-    animate background { duration: Theme.motion-hover; }
+    animate background { duration: Theme.motion-hover; easing: ease; }
     accessible-role: switch;
     accessible-checkable: true;
     accessible-checked: root.on;
@@ -142,7 +164,7 @@ export component Switch inherits Rectangle {
         height: self.width;
         border-radius: self.height / 2;
         background: root.on ? Theme.knob : Theme.knob-off;
-        animate x { duration: Theme.motion-hover; easing: cubic-bezier(0.2, 0, 0, 1); }
+        animate x { duration: Theme.motion-toggle; easing: Motion.ease-out; }
     }
     touch := TouchArea {
         mouse-cursor: pointer;
@@ -158,14 +180,32 @@ export component SectionLabel inherits Text {
     font-weight: Theme.weight-medium;
 }
 
-// A card: a tone step above the window (dark) or white with an edge (light).
+// A card, lifted rather than outlined (better-ui): a hairline ring, and in
+// light mode two soft layers under it. Content clips to the rounded face,
+// so hover fills follow the corners.
 export component Card inherits Rectangle {
-    // Hover fills of the rows inside follow the rounded corners.
-    clip: true;
-    background: Theme.card;
-    border-radius: Theme.radius-card;
-    border-width: 1px;
-    border-color: Theme.card-edge;
+    Rectangle {
+        y: Theme.space-2;
+        width: parent.width;
+        height: parent.height;
+        border-radius: Theme.radius-card;
+        background: Theme.ambient;
+    }
+    Rectangle {
+        y: 1px;
+        width: parent.width;
+        height: parent.height;
+        border-radius: Theme.radius-card;
+        background: Theme.lift;
+    }
+    Rectangle {
+        clip: true;
+        background: Theme.card;
+        border-radius: Theme.radius-card;
+        border-width: 1px;
+        border-color: Theme.card-edge;
+        @children
+    }
 }
 
 // A divider between rows of a card, starting at the text edge.
@@ -182,30 +222,50 @@ export component Divider inherits Rectangle {
 
 // A 32px text button. `primary` is the one filled action on a page;
 // otherwise it is outlined. `quiet` is text only, for a link-like action.
+// An optional icon follows the label; its side gets 2px less padding, so
+// the pair looks centred (better-ui optical alignment).
 export component Button inherits Rectangle {
     in property <string> text;
     in property <bool> primary: false;
     in property <bool> quiet: false;
+    in property <image> icon;
     callback clicked();
+    property <bool> has-icon: root.icon.width > 0;
+    property <color> ink: root.primary ? Theme.primary-text : Theme.text;
     height: Theme.control-height;
-    width: label.preferred-width + 2 * Theme.space-12;
+    width: lay.preferred-width;
     border-radius: Theme.radius-control;
     background: root.primary ? (touch.pressed ? Theme.text-secondary : touch.has-hover ? Theme.primary-hover : Theme.primary)
         : (touch.pressed ? Theme.press : touch.has-hover ? Theme.hover : (root.quiet ? transparent : Theme.card));
-    animate background { duration: Theme.motion-hover; }
+    animate background { duration: Theme.motion-hover; easing: ease; }
     border-width: root.primary || root.quiet ? 0px : 1px;
     border-color: Theme.control-edge;
     accessible-role: button;
     accessible-label: root.text;
     accessible-action-default => { root.clicked(); }
-    label := Text {
-        text: root.text;
-        color: root.primary ? Theme.primary-text : Theme.text;
-        font-family: Theme.font-family;
-        font-size: Theme.font-body;
-        font-weight: Theme.weight-medium;
-        horizontal-alignment: center;
-        vertical-alignment: center;
+    lay := HorizontalLayout {
+        padding-left: Theme.space-12;
+        padding-right: root.has-icon ? Theme.space-12 - Theme.space-2 : Theme.space-12;
+        spacing: Theme.space-4;
+        Text {
+            text: root.text;
+            color: root.ink;
+            font-family: Theme.font-family;
+            font-size: Theme.font-body;
+            font-weight: Theme.weight-medium;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        if root.has-icon: VerticalLayout {
+            alignment: center;
+            Image {
+                source: root.icon;
+                colorize: root.ink;
+                width: Theme.icon;
+                height: Theme.icon;
+                accessible-role: none;
+            }
+        }
     }
     touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
@@ -258,7 +318,7 @@ export component MenuItem inherits Rectangle {
     height: Theme.control-height;
     border-radius: Theme.radius-thumb;
     background: touch.pressed ? Theme.press : touch.has-hover ? Theme.hover : transparent;
-    animate background { duration: Theme.motion-hover; }
+    animate background { duration: Theme.motion-hover; easing: ease; }
     accessible-role: button;
     accessible-label: root.text;
     HorizontalLayout {

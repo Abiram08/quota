@@ -2,8 +2,9 @@
 // and motion are defined. Screens and components read `Theme.*`; no inline
 // colour literals anywhere else (checked by a test in src/theme_tests.rs).
 //
-// The home popup follows the OpenUsage menu (MIT, by Robin Ebers; see
-// README.md): a Priority | All usage switch, provider cards, bars.
+// The home is one row per connected provider (its logo, the name, a
+// bar of what is used and the time until it resets); a row opens in place
+// to show every limit.
 //
 // ---- The grid ----
 // Everything sits on a 4px grid, and space says what belongs together:
@@ -19,8 +20,8 @@
 // enough to hit (Fitts) and the same on every page, so nothing jumps.
 //
 // ---- Colour ----
-// Neutral surfaces, one hue for data (the bars), orange and red only when a
-// limit is low. Buttons are neutral: near-black (light) or near-white
+// Neutral surfaces. Data has one hue: green for what is used. Orange and
+// red only when a limit is low. Buttons are neutral: near-black (light) or near-white
 // (dark) for the one primary action. Words carry every state ("11% left",
 // "Running out"); colour repeats them.
 //
@@ -34,12 +35,23 @@ export global Theme {
     // Set from Rust: Windows "Animation effects" off => true.
     in property <bool> reduce-motion: false;
 
-    // ---- Surfaces: the window, and cards one tone step above it ----
+    // ---- Surfaces: flat window, cards one step lighter ----
+    // One charcoal behind the whole popup (no top-to-bottom wash). Cards
+    // float on it with a hairline edge.
     out property <color> surface: dark ? #1C1C1E : #F7F7F8;
     out property <color> card: dark ? #2A2A2D : #FFFFFF;
-    // Light cards need an edge on the near-white ground; dark ones use the
-    // tone step alone (a border or a step, never both).
-    out property <color> card-edge: dark ? #2A2A2D : #E6E6E9;
+    // Same flat fill as `surface`, as a brush for any full-bleed layer.
+    out property <brush> backdrop: dark
+        ? @linear-gradient(180deg, #1C1C1E 0%, #1C1C1E 100%)
+        : @linear-gradient(180deg, #F7F7F8 0%, #F7F7F8 100%);
+    // Elevation (better-ui: shadows for depth, borders for structure): a
+    // card is a hairline ring, and in light mode two soft layers under it,
+    // 1px (lift) and 2px (ambient) lower. Dark grounds swallow depth, so
+    // dark mode keeps the ring alone. The software renderer cannot blur, so
+    // the layers are offset rather than blurred.
+    out property <color> card-edge: dark ? #FFFFFF14 : #0000000F;
+    out property <color> lift: dark ? #00000000 : #0000000F;
+    out property <color> ambient: dark ? #00000000 : #0000000A;
     // Dividers inside a card, one step quieter than its edge.
     out property <color> divider: dark ? #38383B : #EEEEF0;
     // The track of a segmented control, and its selected thumb. The track
@@ -65,7 +77,8 @@ export global Theme {
 
     // ---- Data: bars, rings, low states ----
     out property <color> track: dark ? #3A3A3D : #E6E6E9;
-    out property <color> bar-ok: dark ? #4C8DF6 : #2563EB;
+    // What is used.
+    out property <color> bar-used: dark ? #30D158 : #15803D;
     out property <color> bar-low: dark ? #FF9F0A : #C2410C;
     out property <color> bar-hot: dark ? #FF6B61 : #DC2626;
     // The on-state of a switch: the primary neutral, not a hue.
@@ -115,31 +128,69 @@ export global Theme {
     out property <length> row-height-2: 52px;
     out property <length> footer-height: 44px;
     out property <length> icon: 16px;
-    out property <length> ring: 32px;
+    // A provider's logo on the home list: larger than an inline icon, and
+    // on no background.
+    out property <length> logo-large: 24px;
     out property <length> bar-height: 6px;
     out property <length> ring-stroke: 2.5px;
     // A switch: 32x20 track, 16px knob inset by space-2.
     out property <length> switch-width: 32px;
     out property <length> switch-height: 20px;
     out property <length> tooltip-height: space-24;
-    // The figure beside a bar: wide enough for "100%" and "$15.00".
-    out property <length> figure-width: 56px;
+    // The figure beside a bar, and the time on a home row: wide enough for
+    // "100% left", "$15.00 left" and "4d 23h". One column, so they align.
+    out property <length> figure-width: 64px;
     // Every segmented control in Settings: one width, so their edges line up.
     out property <length> choice-width: 184px;
     out property <length> popup-width: 380px;
     out property <length> menu-width: 216px;
 
-    // ---- Shape: tight radii, stepping down as they nest ----
-    out property <length> radius-card: 8px;
-    out property <length> radius-control: 6px;
-    out property <length> radius-thumb: 4px;
+    // ---- Shape: soft, rounded corners, stepping down as they nest ----
+    // Nested corners stay concentric: outer = inner + the gap between them.
+    // A segmented thumb (8) sits 2px inside its track (10); a menu item (8)
+    // sits 4px inside the menu (12). Switches and bars are full pills.
+    out property <length> radius-card: 16px;
+    out property <length> radius-menu: 12px;
+    out property <length> radius-control: 10px;
+    out property <length> radius-thumb: 8px;
 
-    // ---- Motion (all zero when reduce-motion is on) ----
+    // ---- Motion (after Emil Kowalski's animation rules) ----
+    // Only opacity and position move: the software renderer cannot scale or
+    // blur. Entering: ease-out. Moving on screen: ease-in-out. Colour: ease.
+    // Small distances: a page shifts 12px, the menu 4px.
+    // Reduce motion (Windows "Animation effects" off) keeps the fades and
+    // drops every movement.
+    // The curves are in `Motion`, below.
+    // Hover and press colours (with `ease`).
+    out property <duration> motion-hover: 120ms;
+    // A switch's knob.
+    out property <duration> motion-toggle: reduce-motion ? 0ms : 150ms;
+    // The segmented control's thumb, which carries its label (one element
+    // revealed, not two colours cross-faded).
+    out property <duration> motion-tab: reduce-motion ? 0ms : 250ms;
+    // A bar filling to a new value.
     out property <duration> motion-fill: reduce-motion ? 0ms : 300ms;
-    out property <duration> motion-hover: reduce-motion ? 0ms : 120ms;
-    out property <duration> motion-intro: reduce-motion ? 0ms : 180ms;
-    out property <duration> motion-page: reduce-motion ? 0ms : 160ms;
-    out property <duration> motion-tab: reduce-motion ? 0ms : 180ms;
+    // A page replacing another (a provider's card, Settings, Add account,
+    // and back). It fades in and slides from the side it came from.
+    out property <duration> motion-page: 200ms;
+    out property <length> shift-page: reduce-motion ? 0px : 12px;
+    // The popup's content as the popup opens.
+    out property <duration> motion-intro: 150ms;
+    out property <length> shift-intro: reduce-motion ? 0px : 4px;
+    // The "…" menu rises out of its button.
+    out property <duration> motion-menu: 150ms;
+    out property <length> shift-menu: reduce-motion ? 0px : 4px;
+    // About is a modal: it fades in place.
+    out property <duration> motion-modal: 200ms;
     // How long a pointer rests on an icon button before its name shows.
     out property <duration> tooltip-delay: 450ms;
+}
+
+// Easing curves. A separate global because Slint cannot hand an easing to
+// Rust, and `Theme` is shared with Rust; this one stays inside the UI.
+export global Motion {
+    // Strong ease-out for anything entering, and the default.
+    out property <easing> ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    // Strong ease-in-out for something moving on screen.
+    out property <easing> ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
 }

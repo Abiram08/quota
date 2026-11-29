@@ -1,27 +1,29 @@
-// Home, in the shape of the OpenUsage menu: Priority (pinned, running
-// out, used up) and All usage (one card per connected provider, then the
-// ones that are not connected, grouped). Rust computes every string,
-// fraction and ring path.
+// Home: a "Providers" header with its action, one row per connected
+// provider in a card, then the providers that are not connected, grouped.
+// A row opens in place to show every limit; one row is open at a time.
+// Rust computes every string and fraction.
 //
 // Grid (theme.slint): the 16px gutter is the left and right edge of every
-// card and row. Inside a card: 16px padding, 16px between limits, 8px
-// between a limit's name and its bar. Bars all start on the card's text
-// edge and end 12px before a fixed figure column, so every bar in the
-// popup has the same length and every figure the same right edge.
+// card and row. A home row: 12px padding, a 24px logo, the name 8px above
+// its bar, the time in a fixed column, then the chevron. An open row's
+// limits start on the name's edge and end on the time's edge, so every bar
+// in the list starts and ends on the same two lines. 16px between limits,
+// 8px between a limit's name and its bar.
 
-import { Theme } from "../theme.slint";
+import { Theme, Motion } from "../theme.slint";
 import { Logo, LogoGlyph, Brand } from "../components/logo.slint";
 import { Card, Divider, Button, SectionLabel } from "../components/controls.slint";
-import { UsageCardData, UsageLineData, PriorityRowData } from "../model.slint";
+import { UsageCardData, UsageLineData, ProviderRowData } from "../model.slint";
 
-// The figure's colour: ink while there is room, orange when low, red when
-// almost gone. The words beside it say the same.
+// Colour by how much is left: green (bars) or ink (words) while there is
+// room, orange when low, red when almost gone. Words say the same.
 global Tone {
     public pure function ink(tone: int) -> color {
         return tone == 1 ? Theme.bar-low : tone == 2 ? Theme.bar-hot : Theme.text;
     }
-    public pure function fill(tone: int) -> color {
-        return tone == 1 ? Theme.bar-low : tone == 2 ? Theme.bar-hot : Theme.bar-ok;
+    // A bar shows what is used.
+    public pure function used(tone: int) -> color {
+        return tone == 1 ? Theme.bar-low : tone == 2 ? Theme.bar-hot : Theme.bar-used;
     }
 }
 
@@ -61,7 +63,7 @@ component LimitLine inherits Rectangle {
                 font-size: Theme.font-meta;
                 vertical-alignment: center;
                 horizontal-alignment: right;
-                animate color { duration: Theme.motion-hover; }
+                animate color { duration: Theme.motion-hover; easing: ease; }
             }
         }
         HorizontalLayout {
@@ -79,8 +81,8 @@ component LimitLine inherits Rectangle {
                         width: root.line.fill <= 0 ? 0px : max(Theme.bar-height, parent.width * min(root.line.fill, 1));
                         height: 100%;
                         border-radius: Theme.bar-height / 2;
-                        background: Tone.fill(root.line.tone);
-                        animate width { duration: Theme.motion-fill; easing: ease-out; }
+                        background: Tone.used(root.line.tone);
+                        animate width { duration: Theme.motion-fill; easing: Motion.ease-out; }
                     }
                 }
             }
@@ -89,7 +91,7 @@ component LimitLine inherits Rectangle {
                 text: root.line.amount;
                 color: Tone.ink(root.line.tone);
                 font-family: Theme.font-family;
-                font-size: Theme.font-body;
+                font-size: Theme.font-meta;
                 font-weight: Theme.weight-medium;
                 horizontal-alignment: right;
                 vertical-alignment: center;
@@ -126,73 +128,10 @@ component ValueLine inherits HorizontalLayout {
         text: root.line.amount;
         color: Theme.text;
         font-family: Theme.font-family;
-        font-size: Theme.font-body;
+        font-size: Theme.font-meta;
         font-weight: Theme.weight-medium;
         horizontal-alignment: right;
         vertical-alignment: center;
-    }
-}
-
-component ProviderCard inherits Card {
-    in property <UsageCardData> card;
-    callback copy-reset(string);
-    VerticalLayout {
-        padding: Theme.gutter;
-        spacing: Theme.space-16;
-        // Header: logo, name, and the plan on the right edge.
-        VerticalLayout {
-            spacing: Theme.space-8;
-            HorizontalLayout {
-                spacing: Theme.space-12;
-                VerticalLayout {
-                    alignment: center;
-                    LogoGlyph {
-                        logo: root.card.logo;
-                        initial: root.card.initial;
-                        size: Theme.icon;
-                        tint: Brand.tint(root.card.logo);
-                    }
-                }
-                Text {
-                    text: root.card.name;
-                    color: Theme.text;
-                    font-family: Theme.font-family;
-                    font-size: Theme.font-title;
-                    letter-spacing: Theme.tracking-title;
-                    font-weight: Theme.weight-strong;
-                    vertical-alignment: center;
-                    horizontal-stretch: 1;
-                    overflow: elide;
-                }
-                if root.card.lines.length > 0: Text {
-                    text: root.card.lines[0].header;
-                    color: Theme.text-secondary;
-                    font-family: Theme.font-family;
-                    font-size: Theme.font-meta;
-                    vertical-alignment: center;
-                    horizontal-alignment: right;
-                }
-            }
-            // This provider's last check failed: say so, and why. (Data that
-            // is only old is the footer's job, not every card's.)
-            if root.card.stale && root.card.error != "": Text {
-                text: "Older data. " + root.card.error;
-                color: Theme.bar-low;
-                font-family: Theme.font-family;
-                font-size: Theme.font-meta;
-                wrap: word-wrap;
-            }
-        }
-        for line[i] in root.card.lines: VerticalLayout {
-            spacing: Theme.space-8;
-            // A second account on the same card gets its own small heading.
-            if i > 0 && line.header != "": SectionLabel { text: line.header; }
-            if line.kind == 0: LimitLine {
-                line: line;
-                copy-reset(t) => { root.copy-reset(t); }
-            }
-            if line.kind != 0: ValueLine { line: line; }
-        }
     }
 }
 
@@ -203,12 +142,17 @@ component OfflineCard inherits Card {
     VerticalLayout {
         padding: Theme.gutter;
         spacing: Theme.space-16;
+        // Packed to the top: any slack a wrapped line leaves goes under
+        // the button, never between the label and its rows.
+        alignment: start;
         // The label 8 above its rows; rows 16 apart, as limits are.
         VerticalLayout {
             spacing: Theme.space-8;
+            alignment: start;
             SectionLabel { text: "Not connected"; }
             VerticalLayout {
                 spacing: Theme.space-16;
+                alignment: start;
                 for c in root.cards: HorizontalLayout {
                     spacing: Theme.space-12;
                     accessible-role: text;
@@ -226,6 +170,7 @@ component OfflineCard inherits Card {
                     VerticalLayout {
                         spacing: Theme.space-2;
                         horizontal-stretch: 1;
+                        alignment: start;
                         Text {
                             text: c.name;
                             color: Theme.text;
@@ -233,8 +178,9 @@ component OfflineCard inherits Card {
                             font-size: Theme.font-body;
                             font-weight: Theme.weight-medium;
                         }
+                        // One sentence per provider (the model says it once).
                         Text {
-                            text: c.hint != "" ? c.error + ". " + c.hint : c.error;
+                            text: c.hint != "" ? c.hint : c.error;
                             color: Theme.text-secondary;
                             font-family: Theme.font-family;
                             font-size: Theme.font-meta;
@@ -254,103 +200,138 @@ component OfflineCard inherits Card {
     }
 }
 
-component RingIcon inherits Rectangle {
-    in property <PriorityRowData> item;
-    width: Theme.ring;
-    height: Theme.ring;
-    if !root.item.used-up: Path {
-        width: 100%;
-        height: 100%;
-        viewbox-width: 100;
-        viewbox-height: 100;
-        commands: root.item.track-path;
-        stroke: Theme.track;
-        stroke-width: Theme.ring-stroke;
-        fill: transparent;
-    }
-    if !root.item.used-up && root.item.arc-path != "": Path {
-        width: 100%;
-        height: 100%;
-        viewbox-width: 100;
-        viewbox-height: 100;
-        commands: root.item.arc-path;
-        stroke: Tone.fill(root.item.tone);
-        stroke-width: Theme.ring-stroke;
-        stroke-line-cap: round;
-        fill: transparent;
-    }
-    LogoGlyph {
-        x: (parent.width - self.width) / 2;
-        y: (parent.height - self.height) / 2;
-        logo: root.item.logo;
-        initial: root.item.initial;
-        size: Theme.icon;
-        tint: root.item.used-up ? Theme.text-dim : Brand.tint(root.item.logo);
-    }
-}
-
-// A 52px two-line row. The hover fill reaches 8px past the text edge.
-component PriorityRow inherits Rectangle {
-    in property <PriorityRowData> item;
+// One provider on the home list. Closed: its logo, the name (and a status
+// word when there is news), and the tightest limit as a bar of what is
+// used with the time until it resets. Open: every limit, the plan and
+// today's tokens, inside the same row. The summary opens and closes it.
+component ProviderRow inherits VerticalLayout {
+    in property <ProviderRowData> item;
+    in property <UsageCardData> card;
+    in property <bool> open: false;
+    callback toggled();
     callback copy-reset(string);
-    height: Theme.row-height-2;
-    border-radius: Theme.radius-control;
-    background: touch.pressed ? Theme.press : touch.has-hover ? Theme.hover : transparent;
-    animate background { duration: Theme.motion-hover; }
-    accessible-role: button;
-    accessible-label: root.item.a11y + ". Click to copy the reset time.";
-    accessible-action-default => { root.copy-reset(root.item.copy); }
-    HorizontalLayout {
-        padding-left: Theme.bleed;
-        padding-right: Theme.bleed;
-        spacing: Theme.space-12;
-        VerticalLayout {
-            alignment: center;
-            RingIcon { item: root.item; }
+
+    Rectangle {
+        background: touch.pressed ? Theme.press : touch.has-hover ? Theme.hover : transparent;
+        animate background { duration: Theme.motion-hover; easing: ease; }
+        accessible-role: button;
+        accessible-label: root.item.a11y + (root.open ? ". Open; click to close." : ". Click to show every limit.");
+        accessible-action-default => { root.toggled(); }
+        touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.toggled(); }
         }
-        VerticalLayout {
-            alignment: center;
-            spacing: Theme.space-2;
-            horizontal-stretch: 1;
-            Text {
-                text: root.item.title;
-                color: root.item.used-up ? Theme.text-secondary : Theme.text;
-                font-family: Theme.font-family;
-                font-size: Theme.font-body;
-                font-weight: Theme.weight-medium;
-                overflow: elide;
+        HorizontalLayout {
+            padding-left: Theme.gutter;
+            padding-right: Theme.gutter;
+            padding-top: Theme.space-12;
+            padding-bottom: Theme.space-12;
+            spacing: Theme.space-12;
+            VerticalLayout {
+                alignment: center;
+                LogoGlyph {
+                    logo: root.item.logo;
+                    initial: root.item.initial;
+                    size: Theme.logo-large;
+                    tint: Brand.tint(root.item.logo);
+                }
             }
-            Text {
-                text: root.item.subtitle;
-                color: Theme.text-secondary;
-                font-family: Theme.font-family;
-                font-size: Theme.font-meta;
-                overflow: elide;
+            VerticalLayout {
+                alignment: center;
+                spacing: Theme.space-8;
+                horizontal-stretch: 1;
+                HorizontalLayout {
+                    spacing: Theme.space-8;
+                    Text {
+                        text: root.item.name;
+                        color: Theme.text;
+                        font-family: Theme.font-family;
+                        font-size: Theme.font-title;
+                        letter-spacing: Theme.tracking-title;
+                        font-weight: Theme.weight-medium;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                    // Only when there is news; most rows have none.
+                    if root.item.status != "": Text {
+                        text: root.item.status;
+                        color: root.item.status-tone == 2 ? Theme.bar-hot : root.item.status-tone == 1 ? Theme.bar-low : Theme.text-secondary;
+                        font-family: Theme.font-family;
+                        font-size: Theme.font-meta;
+                        font-weight: Theme.weight-medium;
+                        vertical-alignment: center;
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+                HorizontalLayout {
+                    spacing: Theme.space-12;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        Rectangle {
+                            height: Theme.bar-height;
+                            border-radius: Theme.bar-height / 2;
+                            background: Theme.track;
+                            clip: true;
+                            Rectangle {
+                                x: 0;
+                                width: root.item.fill <= 0 ? 0px : max(Theme.bar-height, parent.width * min(root.item.fill, 1));
+                                height: 100%;
+                                border-radius: Theme.bar-height / 2;
+                                background: Tone.used(root.item.tone);
+                                animate width { duration: Theme.motion-fill; easing: Motion.ease-out; }
+                            }
+                        }
+                    }
+                    Text {
+                        width: Theme.figure-width;
+                        text: root.item.time;
+                        color: Theme.text-secondary;
+                        font-family: Theme.font-family;
+                        font-size: Theme.font-meta;
+                        horizontal-alignment: right;
+                        vertical-alignment: center;
+                    }
+                }
             }
-        }
-        VerticalLayout {
-            alignment: center;
-            spacing: Theme.space-2;
-            Text {
-                text: root.item.used-up ? "Used up" : root.item.percent;
-                color: root.item.used-up ? Theme.text-secondary : Tone.ink(root.item.tone);
-                font-family: Theme.font-family;
-                font-size: Theme.font-body;
-                font-weight: Theme.weight-medium;
-                horizontal-alignment: right;
-            }
-            Text {
-                text: root.item.reset;
-                color: Theme.text-secondary;
-                font-family: Theme.font-family;
-                font-size: Theme.font-meta;
-                horizontal-alignment: right;
+            VerticalLayout {
+                alignment: center;
+                Image {
+                    source: root.open ? @image-url("../icons/lucide-chevron-down.svg") : @image-url("../icons/lucide-chevron-right.svg");
+                    colorize: touch.has-hover ? Theme.text-secondary : Theme.text-dim;
+                    width: Theme.icon;
+                    height: Theme.icon;
+                    accessible-role: none;
+                    animate colorize { duration: Theme.motion-hover; easing: ease; }
+                }
             }
         }
     }
-    touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.copy-reset(root.item.copy); }
+
+    // Open: every limit, from the name's edge to the time's edge. The plan
+    // (or account) labels its limits; a click on a limit copies its reset.
+    if root.open: VerticalLayout {
+        padding-left: Theme.gutter + Theme.logo-large + Theme.space-12;
+        padding-right: Theme.gutter + Theme.icon + Theme.space-12;
+        padding-top: Theme.space-4;
+        padding-bottom: Theme.space-16;
+        spacing: Theme.space-16;
+        if root.card.stale && root.card.error != "": Text {
+            text: "Older data. " + root.card.error;
+            color: Theme.bar-low;
+            font-family: Theme.font-family;
+            font-size: Theme.font-meta;
+            wrap: word-wrap;
+        }
+        for line in root.card.lines: VerticalLayout {
+            spacing: Theme.space-8;
+            if line.header != "": SectionLabel { text: line.header; }
+            if line.kind == 0: LimitLine {
+                line: line;
+                copy-reset(t) => { root.copy-reset(t); }
+            }
+            if line.kind != 0: ValueLine { line: line; }
+        }
     }
 }
 
@@ -390,81 +371,62 @@ component EmptyHome inherits VerticalLayout {
 export component UsagePage inherits VerticalLayout {
     in property <[UsageCardData]> cards;
     in property <[UsageCardData]> offline;
-    in property <[PriorityRowData]> rows;
+    in property <[ProviderRowData]> rows;
     in property <bool> show-empty: false;
-    in property <int> home-view: 0;
-    callback copy-reset(string);
+    // The open row, or -1. Row i shows card i (Rust keeps them in step).
+    in-out property <int> open-row: -1;
     callback add-account();
-    callback show-all();
+    callback copy-reset(string);
 
     if root.show-empty: EmptyHome {
         add-account => { root.add-account(); }
     }
 
-    // Priority: rows bleed 8px into the gutter, so their text sits on it.
-    if !root.show-empty && root.home-view == 0: VerticalLayout {
-        padding-left: Theme.gutter - Theme.bleed;
-        padding-right: Theme.gutter - Theme.bleed;
-        padding-bottom: Theme.space-8;
-        if root.rows.length == 0: VerticalLayout {
-            padding-left: Theme.bleed;
-            padding-right: Theme.bleed;
-            padding-bottom: Theme.space-8;
-            spacing: Theme.space-8;
-            Text {
-                text: "Nothing is pinned or running low";
-                color: Theme.text;
-                font-family: Theme.font-family;
-                font-size: Theme.font-body;
-                font-weight: Theme.weight-medium;
+    if !root.show-empty: VerticalLayout {
+        padding-bottom: Theme.gutter;
+        spacing: Theme.space-4;
+        // The section header: its label on the gutter, its action's icon
+        // on the gutter too (the quiet button reaches past it by its
+        // icon-side padding).
+        HorizontalLayout {
+            padding-top: Theme.space-8;
+            padding-left: Theme.gutter;
+            padding-right: Theme.gutter - (Theme.space-12 - Theme.space-2);
+            SectionLabel {
+                text: "Providers";
+                vertical-alignment: center;
+                horizontal-stretch: 1;
             }
-            Text {
-                text: "Every limit has room. A limit shows here when you pin it, when it runs low, or when it is used up.";
-                color: Theme.text-secondary;
-                font-family: Theme.font-family;
-                font-size: Theme.font-meta;
-                wrap: word-wrap;
+            Button {
+                text: "Add account";
+                icon: @image-url("../icons/lucide-plus.svg");
+                quiet: true;
+                clicked => { root.add-account(); }
             }
-            VerticalLayout {
-                padding-top: Theme.space-8;
-                HorizontalLayout {
-                    alignment: start;
-                    Button {
-                        text: "Show all usage";
-                        clicked => { root.show-all(); }
+        }
+        VerticalLayout {
+            padding-left: Theme.gutter;
+            padding-right: Theme.gutter;
+            spacing: Theme.space-16;
+            if root.rows.length > 0: Card {
+                VerticalLayout {
+                    for row[i] in root.rows: VerticalLayout {
+                        // Dividers start at the name's edge: gutter + logo + 12.
+                        if i > 0: Divider { inset: Theme.gutter + Theme.logo-large + Theme.space-12; }
+                        ProviderRow {
+                            item: row;
+                            card: root.cards[i];
+                            open: root.open-row == i;
+                            toggled => { root.open-row = root.open-row == i ? -1 : i; }
+                            copy-reset(t) => { root.copy-reset(t); }
+                        }
                     }
                 }
             }
-        }
-        for row[i] in root.rows: VerticalLayout {
-            // A label sits 16px below the row before it. A row keeps about
-            // 9px of air above its text, so the gap reads as the 24px section gap.
-            if row.heading != "": VerticalLayout {
-                padding-left: Theme.bleed;
-                padding-top: i == 0 ? 0px : Theme.space-16;
-                padding-bottom: Theme.space-4;
-                SectionLabel { text: row.heading; }
+            if root.offline.length > 0: OfflineCard {
+                cards: root.offline;
+                add-account => { root.add-account(); }
             }
-            PriorityRow {
-                item: row;
-                copy-reset(t) => { root.copy-reset(t); }
-            }
-        }
-    }
-
-    // All usage: connected cards, then one card for the rest.
-    if !root.show-empty && root.home-view == 1: VerticalLayout {
-        padding-left: Theme.gutter;
-        padding-right: Theme.gutter;
-        padding-bottom: Theme.gutter;
-        spacing: Theme.space-16;
-        for card in root.cards: ProviderCard {
-            card: card;
-            copy-reset(t) => { root.copy-reset(t); }
-        }
-        if root.offline.length > 0: OfflineCard {
-            cards: root.offline;
-            add-account => { root.add-account(); }
         }
     }
 }

@@ -7,8 +7,9 @@
 #   crates/tray/ui/fonts/*.ttf            Geist (embedded)
 #   crates/core/tests/fixtures/*.json     sanitised test responses
 #   README.md, CHANGELOG.md, licence texts
-#   .github/                              CI and funding
-#   scripts/cargo.cmd                     build helper
+#   .github/                              CI, releases, and the website
+#   site/                                 the public website
+#   scripts/cargo.cmd, scripts/verify-quota.ps1
 # Everything below stays on this PC only.
 
 # ---- Build output ----
@@ -54,11 +55,14 @@
 *.pdf
 *.svg
 !/crates/tray/ui/icons/*.svg
+!/site/**/*.svg
 *.ttf
 *.otf
 *.woff
 *.woff2
 !/crates/tray/ui/fonts/*.ttf
+!/site/fonts/*.woff
+!/site/fonts/*.woff2
 /screenshots/
 /shots/
 /previews/
@@ -100,14 +104,12 @@ auth.json
 *.sqlite3
 *.db
 
-# ---- Parked: local-only until releases are needed ----
+# ---- Not in this beta ----
 /parked/
 /installer/
-/site/
 /scripts/package.ps1
-/.github/workflows/release.yml
-/.github/workflows/pages.yml
 /RELEASING.md
+/site/BRAND.json
 
 # ---- Archives and downloads ----
 *.zip

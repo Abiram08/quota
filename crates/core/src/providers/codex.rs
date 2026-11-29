@@ -81,9 +81,13 @@ fn window_limit(w: &Value, prefix: &str, plan: Option<&str>, now: i64) -> Option
     let used = num_any(w, &["used_percent", "usedPercent"])?;
     let secs = num_any(w, &["limit_window_seconds", "window_seconds"])
         .or_else(|| num_any(w, &["window_minutes"]).map(|m| m * 60.0))
-        .map(|s| s as i64);
-    let resets_at = ts_any(w, &["reset_at", "resets_at"])
-        .or_else(|| num_any(w, &["reset_after_seconds"]).map(|s| now + s as i64));
+        .and_then(crate::json::secs);
+    let resets_at = ts_any(w, &["reset_at", "resets_at"]).or_else(|| {
+        num_any(w, &["reset_after_seconds"])
+            .and_then(crate::json::secs)
+            .and_then(|s| now.checked_add(s))
+            .filter(|t| *t <= crate::json::MAX_TS)
+    });
     let label = format!("{prefix}{}", window_label(secs));
     Some(Limit {
         provider: "codex".into(),
@@ -174,6 +178,14 @@ mod tests {
         assert_eq!(labels, ["5h", "Weekly", "Code review · Weekly"]);
         assert_eq!(l[0].resets_at, Some(1_600));
         assert_eq!(l[0].window_start, Some(1_600 - 18_000));
+    }
+
+    #[test]
+    fn absurd_numbers_do_not_overflow() {
+        let v = serde_json::json!({"rate_limit": {"primary_window": {
+            "used_percent": 1, "limit_window_seconds": 1e300, "reset_after_seconds": 9.2e18}}});
+        let l = parse_usage(&v, i64::MAX - 10).unwrap();
+        assert_eq!((l[0].resets_at, l[0].window_start), (None, None));
     }
 
     #[test]

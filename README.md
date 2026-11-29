@@ -7,9 +7,15 @@ Codex / ChatGPT, Cursor, GitHub Copilot and OpenRouter. It reads the sign-in
 each tool already keeps on your PC. It runs entirely on your machine, with no
 account, no server and no telemetry.
 
+<a href="https://slint.dev"><img alt="Made with Slint" src="https://raw.githubusercontent.com/slint-ui/slint/master/logo/MadeWithSlint-logo-whitebg.png" height="48"></a>
+
 - [Features](#features)
 - [Requirements](#requirements)
 - [Installation](#installation)
+- [Verifying a build](#verifying-a-build)
+- [Beta](#beta)
+- [Known issues](#known-issues-beta)
+- [Feedback](#feedback)
 - [Getting started](#getting-started)
 - [Using the tray app](#using-the-tray-app)
 - [Supported providers](#supported-providers)
@@ -27,9 +33,9 @@ account, no server and no telemetry.
 
 - **Always visible.** The tray icon is a ring showing what is left of your
   most urgent limit. Hover for the top three; click for the full picture.
-- **Two views.** *Priority* shows only what needs attention: pinned limits,
-  limits running out, and limits that are used up. *All usage* shows every
-  limit for every provider, with a bar and its reset time.
+- **One glance.** One row per tool: how much of its tightest limit is used,
+  in green, and how long until it resets. A row opens in place to show every
+  limit.
 - **Early warnings.** Windows notifications at 30% and 10% left, and when
   your current pace would use up a limit before it resets.
 - **Today's tokens.** Token counts for Claude Code and Codex, read from their
@@ -54,7 +60,26 @@ account, no server and no telemetry.
 
 ## Installation
 
-Prebuilt downloads are not available yet. Build from source:
+### Prebuilt (beta)
+
+The website is [abiram08.github.io/quota](https://abiram08.github.io/quota/).
+
+1. Open [Releases](https://github.com/Abiram08/quota/releases) and download
+   **quota-windows-x64.zip** for the latest `v*-beta` tag (or the newest
+   release).
+2. Unzip anywhere you like and run `quota-tray.exe`.
+3. Windows SmartScreen may warn that the publisher is unknown (binaries are
+   not code-signed in beta). Choose *More info* → *Run anyway* if you trust
+   the source.
+4. Optional: add the folder to your `PATH`, or run `quota.exe` from that
+   folder for the CLI.
+
+| File | What it is |
+|---|---|
+| `quota-tray.exe` | The tray app. Turn on *Start with Windows* in Settings or the tray menu when you are ready. |
+| `quota.exe` | The command-line tool. |
+
+### Build from source
 
 ```bat
 git clone https://github.com/Abiram08/quota.git
@@ -62,12 +87,51 @@ cd quota
 cargo build --release
 ```
 
-This produces two programs in `target\release\`:
+Binaries are in `target\release\`. Run `cargo install --path crates/cli` to put
+`quota.exe` on your `PATH`.
 
-| File | What it is |
+## Verifying a build
+
+| Command | Purpose |
+|---------|---------|
+| `quota-tray --doctor` | JSON health: paths, tools, account states, snapshot age |
+| `scripts\verify-quota.ps1` | Build, doctor, tests, clippy, bench-popup |
+| `quota-tray --bench-popup out.txt` | Memory and idle CPU with popup closed |
+
+**Onboarding A/B** (local only): in `config.toml`, set `[experiments] onboarding = "auto_connect"` (variant A) or `"empty_home"` (variant B).
+
+**Performance:** `token_scan_interval_secs` (default 900) controls how often Claude/Codex session logs are re-read; limit polls still follow `poll_interval_secs`.
+
+## Beta
+
+Quota is in **public beta** on **Windows 10/11 x64**. It is local-only: no Quota
+account, no home server, and no telemetry by design.
+
+| In scope | Out of scope for now |
 |---|---|
-| `quota-tray.exe` | The tray app. Run it, then turn on *Start with Windows* in Settings or the tray menu. |
-| `quota.exe` | The command-line tool. Run `cargo install --path crates/cli` to put it on your `PATH`. |
+| Tray popup, notifications, CLI, `quota mcp` | Code signing, MSIX installer |
+| Claude Code, Codex, Cursor, Copilot, OpenRouter (read-only) | Quota-owned login or spending resets |
+| Light/dark themes, keyboard shortcuts | Perfect parity with every vendor UI |
+
+Expect rough edges. Read [Known issues](#known-issues-beta) before filing a bug.
+
+## Known issues (beta)
+
+| Symptom | What to do |
+|---|---|
+| Tray icon missing after sleep or Explorer restart | End `quota-tray.exe` in Task Manager if stuck, then launch it again. |
+| **Older data** on a provider row | Tray → **Refresh now**, or wait for the next automatic check. |
+| Cursor row empty though Cursor is signed in | Cursor may encrypt its token at rest; Quota cannot decrypt other apps. |
+| Copilot limits missing or odd | You need an active Copilot plan; limits are best-effort on Windows. |
+| **Not checked yet** for a few seconds after launch | Normal until the first poll finishes. |
+| SmartScreen “Unknown publisher” | Expected for unsigned beta builds; download only from this repo’s Releases. |
+
+## Feedback
+
+Use [GitHub Issues](https://github.com/Abiram08/quota/issues) with the **beta**
+and **platform:windows** labels. Include Windows build, Quota version (About
+dialog or release tag), which provider, and what you expected vs saw. A
+screenshot or `quota limits list --json` snippet helps.
 
 ## Getting started
 
@@ -88,27 +152,24 @@ yet, choose **Add account** to see each tool's state and how to sign in, then
 
 ## Using the tray app
 
-### Priority
+### Home
 
-The popup opens on Priority, which lists only the limits that need attention:
+Once a tool is connected, the popup opens on a list with one row per
+connected tool, under a **Providers** header with an **Add account +** button:
 
-| Section | Shows |
+| Part | Shows |
 |---|---|
-| **Pinned** | Limits you named in `pinned` in the config file, for example `claude/Weekly` |
-| **Running out** | Limits at or below your higher notification threshold (30% by default), lowest first |
-| **Used up** | Limits with nothing left |
+| Logo and name | The tool |
+| Status word | Only when there is news: *Running low*, *Almost gone*, *Used up*, or *Older data* when its last check failed |
+| Bar | How much of its tightest limit (the one with least left) is used. Green, turning orange when 30% or less is left and red at 10% or less (your notification thresholds) |
+| Time | How long until that limit resets, for example *12h 51m* |
 
-Each row shows the limit, whose it is (for example *Claude · Work*), how much
-is left and when it resets. Click a row to copy its reset time.
-
-### All usage
-
-One card per connected provider, showing its plan and every limit. Each limit
-has a bar: blue while plenty is left, orange when it runs low, red when it is
-almost gone. The percentage or amount (`$15.00`, `50 req`) is always written
-beside the bar, so colour is never the only cue. Click a limit to copy its
-reset time. Tools that are not connected are grouped in one card, with the
-reason and a **How to connect** button.
+Click a row to open it in place: every limit with its own bar (what is
+used), how much is left or used (Settings decides the wording), when it
+resets, the plan, and today's tokens. One row is open at a time; click it
+again, or press `Esc`, to close it. Click a limit to copy its reset time.
+Tools that are not connected are grouped under the list, with the reason
+and a **How to connect** button.
 
 ### Settings
 
@@ -121,7 +182,7 @@ Open Settings from the **…** menu. Every change is saved immediately to
 | Notifications | On or off |
 | Check every | 3, 5, 10 or 15 minutes |
 | Theme | System, Light or Dark |
-| Show | What is left, or what is used |
+| Show | Figures as what is left, or what is used (bars always show what is used) |
 | Reset times | Countdown (*Resets in 3h 22m*) or clock time |
 | Providers | Show or hide each provider |
 
@@ -129,8 +190,6 @@ Open Settings from the **…** menu. Every change is saved immediately to
 
 | Key | Action |
 |---|---|
-| `←` or `↑` | Priority |
-| `→` or `↓` | All usage |
 | `R` or `F5` | Refresh now |
 | `T` | Cycle the theme |
 | `Esc` | Close the current page or menu, then the popup |
@@ -259,7 +318,6 @@ Settings changes are saved to `config.toml`. You can also edit it directly:
 ```toml
 poll_interval_secs = 180              # 60 or more; failures back off up to 30 minutes
 theme = "system"                      # system, light or dark
-pinned = ["claude/Weekly"]            # shown under Pinned
 usage_mode = "left"                   # left or used
 reset_timers = "relative"             # relative (countdown) or absolute (clock)
 enabled_providers = ["claude", "codex", "cursor", "copilot", "openrouter"]
@@ -313,9 +371,9 @@ that it creates. The junction is only a pointer: deleting it deletes nothing.
 with WCAG contrast in both themes. To check the UI without a desktop session:
 
 ```bat
-quota-tray --preview out.bmp [--light | --dark] [--tab priority | usage]
-           [--settings | --connect | --welcome | --menu | --about] [--scale 2]
-quota-tray --bench-popup out.txt [--tab priority | usage]
+quota-tray --preview out.bmp [--light | --dark] [--scale 2]
+           [--open | --settings | --connect | --welcome | --menu | --about]
+quota-tray --bench-popup out.txt
 ```
 
 `--preview` renders the real popup to a bitmap, and `--bench-popup` measures
@@ -352,17 +410,19 @@ folder, which git ignores.
 
 ## Performance
 
-Measured on the development machine with release builds (2026-11-19):
+Measured on the development machine with release builds (2026-11-21), three
+runs of `quota-tray --bench-popup`, which opens the home list. Open times
+vary from run to run, so they are given as ranges.
 
 | Measure | Result |
 |---|---|
-| `quota-tray.exe` size | 12.4 MB, including the UI renderer and SQLite |
+| `quota-tray.exe` size | 12.3 MB, including the UI renderer and SQLite |
 | `quota.exe` size | 2.3 MB |
-| Popup first open | 526 ms (Priority), 596 ms (All usage) |
-| Popup reopen | 77 ms (Priority), 83 ms (All usage) |
-| Private memory, popup open | 3.5 MB (Priority), 4.7 MB (All usage) |
+| Popup first open | 93–243 ms |
+| Popup reopen | 28–32 ms |
+| Private memory, popup open | 3.7 MB |
 | Private memory, popup closed | 0.2 MB |
-| Idle CPU, popup closed | 0 ms over 30 s |
+| Idle CPU, popup closed | 0–16 ms over 30 s |
 | `quota tokens list`, cached | About 40 ms |
 
 ## Support the project
@@ -375,13 +435,15 @@ browser and makes no request itself.
 
 ## License and acknowledgements
 
-Quota is released under the MIT License, as declared in `Cargo.toml`. A
-`LICENSE` file has not been added yet.
+Quota is released under the MIT License. See [LICENSE](LICENSE).
 
 - **[Slint](https://slint.dev) 1.18** draws the popup, used under the Slint
-  Royalty-free License 2.0, which requires attribution: *About Quota* shows
-  the Slint badge. The terms were checked in November 2026; forks should
-  check <https://slint.dev/terms-and-conditions> again.
+  Royalty-free License 2.0. Its attribution condition is met by option (b),
+  the *Made with Slint* badge at the top of this page, which is where Quota
+  is downloaded from; the app itself does not show it. If Quota is ever
+  offered for download somewhere else, put the badge on that page too.
+  Terms checked in November 2026; forks should check
+  <https://slint.dev/terms-and-conditions> again.
 - **[Geist](https://github.com/vercel/geist-font)** 1.9.2 by Vercel is the
   interface font, under the SIL Open Font License 1.1. The licence ships in
   `crates/tray/ui/fonts/OFL.txt`.

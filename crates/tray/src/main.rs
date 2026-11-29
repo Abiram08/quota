@@ -11,8 +11,8 @@
 // them (false positive), so silence just that lint.
 #![allow(clippy::missing_const_for_thread_local)]
 
-mod arc;
 mod bench;
+mod doctor;
 mod icon;
 mod model;
 mod preview;
@@ -89,13 +89,14 @@ struct App {
     /// notify call when neither changed, so an idle poll does no extra work.
     shown_icon: HICON,
     shown_tip: String,
-    /// Token usage from local session logs; refreshed on the worker thread
-    /// with every poll (incremental, ~70 ms after the first scan).
+    /// Token usage from local session logs; rescanned on a slower interval.
     tokens: Option<quota_core::tokens::Report>,
+    /// Unix time of the last full token log scan.
+    token_scanned_at: i64,
 }
 
 /// What the refresh worker hands back to the UI thread.
-type WorkerResult = (Vec<FetchResult>, quota_core::tokens::Report);
+type WorkerResult = (Vec<FetchResult>, quota_core::tokens::Report, bool);
 
 thread_local! {
     static APP: RefCell<Option<App>> = const { RefCell::new(None) };
@@ -189,7 +190,15 @@ pub(crate) fn toggle_provider(id: &str) {
 /// Opens config.toml in Notepad (created with comments if missing).
 pub(crate) fn open_config() {
     if let Ok(path) = Config::write_default_if_missing() {
-        sys::shell_open(Some("notepad.exe"), &path);
+        // The full System32 path: a bare "notepad.exe" is looked up on the
+        // search path, where a planted copy could run instead.
+        let notepad = std::env::var_os("SystemRoot")
+            .map(|r| std::path::PathBuf::from(r).join("System32").join("notepad.exe"))
+            .filter(|p| p.is_file());
+        match notepad {
+            Some(n) => sys::shell_open(Some(&n.display().to_string()), &path),
+            None => sys::shell_open(None, &path),
+        }
     }
 }
 
@@ -205,10 +214,6 @@ pub(crate) fn with_tokens<R>(f: impl FnOnce(Option<&quota_core::tokens::Report>)
 /// Poll interval in seconds (config).
 pub(crate) fn poll_secs() -> i64 {
     APP.with(|a| a.try_borrow().ok().and_then(|g| g.as_ref().map(|app| app.cfg.poll_interval_secs as i64))).unwrap_or(180)
-}
-
-pub(crate) fn pinned() -> Vec<String> {
-    APP.with(|a| a.try_borrow().ok().and_then(|g| g.as_ref().map(|app| app.cfg.pinned.clone()))).unwrap_or_default()
 }
 
 /// Closes the app (tray menu or the popup's "..." menu).
@@ -405,6 +410,11 @@ impl App {
         }
         let cfg = self.cfg.clone();
         let hwnd = self.hwnd as isize;
+        let scan_tokens = force
+            || self.tokens.is_none()
+            || self.token_scanned_at == 0
+            || now.saturating_sub(self.token_scanned_at) >= cfg.token_scan_interval_secs as i64;
+        let keep_tokens = self.tokens.clone().unwrap_or_default();
         let spawned = std::thread::Builder::new()
             .name("quota-fetch".into())
             .stack_size(256 * 1024)
@@ -412,8 +422,12 @@ impl App {
                 let list: Vec<_> = due.iter().filter_map(|id| providers::by_id(id, &cfg)).collect();
                 let refs: Vec<&dyn quota_core::Provider> = list.iter().map(|b| b.as_ref()).collect();
                 let fetched = refresh::fetch_all(&refs);
-                let tokens = quota_core::tokens::scan(time::now());
-                let results: Box<WorkerResult> = Box::new((fetched, tokens));
+                let tokens = if scan_tokens {
+                    quota_core::tokens::scan(now)
+                } else {
+                    keep_tokens
+                };
+                let results: Box<WorkerResult> = Box::new((fetched, tokens, scan_tokens));
                 let ptr = Box::into_raw(results);
                 // SAFETY: ownership passes to the UI thread via the message;
                 // reclaimed here if posting fails.
@@ -426,8 +440,11 @@ impl App {
         self.in_flight = spawned.is_ok();
     }
 
-    fn on_results(&mut self, (results, tokens): WorkerResult) {
+    fn on_results(&mut self, (results, tokens, scanned): WorkerResult) {
         self.tokens = Some(tokens);
+        if scanned {
+            self.token_scanned_at = time::now();
+        }
         let now = time::now();
         let base = self.cfg.poll_interval_secs;
         for (id, _, r) in &results {
@@ -576,7 +593,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
     }
 }
 
-/// `quota-tray --preview <out.bmp> [--light|--dark] [--tab NAME] [--scale S]`
+/// `quota-tray --preview <out.bmp> [--light|--dark] [--scale S]` plus one of
+/// `--open --settings --connect --welcome --menu --about`
 /// renders the popup off-screen (software renderer) and exits.
 fn preview(args: &[String]) -> bool {
     let Some(i) = args.iter().position(|a| a == "--preview") else { return false };
@@ -598,8 +616,7 @@ fn preview(args: &[String]) -> bool {
         .clamp(1.0, 4.0);
     let mut snap = Snapshot::load_or_default();
     snap.retain_order(&cfg.enabled_providers);
-    let tab = args.iter().position(|a| a == "--tab").and_then(|i| args.get(i + 1)).map(String::as_str);
-    if let Err(e) = popup::render_preview(&snap, &out, theme, tab, scale, &cfg.pinned) {
+    if let Err(e) = popup::render_preview(&snap, &out, theme, scale) {
         let _ = std::fs::write(out.with_extension("err.txt"), e);
     }
     true
@@ -626,6 +643,9 @@ pub(crate) fn main_hwnd() -> HWND {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.iter().any(|a| a == "--doctor") {
+        std::process::exit(doctor::run_stdout());
+    }
     if preview(&args) {
         return;
     }
@@ -638,12 +658,11 @@ fn main() {
     if !select_backend() {
         return;
     }
-    // `--bench-popup <out.txt> [--tab NAME]`: measure the popup, no tray icon,
+    // `--bench-popup <out.txt>`: measure the popup, no tray icon,
     // no network, and no single-instance lock (runs beside a real tray).
     let bench_out = args.iter().position(|a| a == "--bench-popup").map(|i| {
         args.get(i + 1).filter(|a| !a.starts_with("--")).cloned().unwrap_or_else(|| "quota-bench.txt".into())
     });
-    let bench_tab = args.iter().position(|a| a == "--tab").and_then(|i| args.get(i + 1)).cloned();
     unsafe {
         if bench_out.is_none() {
             // One instance per user session.
@@ -703,10 +722,11 @@ fn main() {
                 shown_icon: std::ptr::null_mut(),
                 shown_tip: String::new(),
                 tokens: None,
+                token_scanned_at: 0,
             })
         });
         if let Some(out) = bench_out {
-            bench::run(std::path::Path::new(&out), bench_tab.as_deref());
+            bench::run(std::path::Path::new(&out));
             APP.with(|a| a.borrow_mut().take());
             return;
         }

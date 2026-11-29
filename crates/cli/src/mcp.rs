@@ -24,7 +24,7 @@ use crate::out::Failure;
 use quota_core::providers::ALL_IDS;
 use quota_core::{output, time};
 use serde_json::{json, Map, Value};
-use std::io::{BufRead, Write};
+use std::io::{BufRead, Read, Write};
 use std::process::ExitCode;
 
 const MODERN: [&str; 1] = ["2026-07-28"];
@@ -34,6 +34,8 @@ const META_CAPS: &str = "io.modelcontextprotocol/clientCapabilities";
 /// `limits_refresh` reuses a snapshot younger than this instead of
 /// calling every provider again (the tray's own minimum interval).
 const REFRESH_MIN_SECS: i64 = 60;
+/// Longest request line read from stdin (1 MiB).
+const MAX_LINE: u64 = 1024 * 1024;
 
 const INSTRUCTIONS: &str = "Quota reports the user's AI coding subscription limits (Claude Code, Codex, Cursor, \
 GitHub Copilot, OpenRouter) and token use, from data on this PC. Call limits_list first: it is instant and makes \
@@ -358,10 +360,30 @@ pub fn run(err_tty: bool) -> ExitCode {
     let mut buf = Vec::new();
     loop {
         buf.clear();
-        match input.read_until(b'\n', &mut buf) {
+        // Bounded: a client that never sends a newline cannot make the
+        // server buffer without limit. Quota's requests are tiny.
+        match (&mut input).take(MAX_LINE + 1).read_until(b'\n', &mut buf) {
             Ok(0) => return ExitCode::SUCCESS,
             Ok(_) => {}
             Err(_) => return ExitCode::FAILURE,
+        }
+        if buf.len() as u64 > MAX_LINE {
+            // Drop the rest of this line, then answer it as unreadable.
+            let mut sink = Vec::new();
+            loop {
+                sink.clear();
+                match (&mut input).take(MAX_LINE).read_until(b'\n', &mut sink) {
+                    Ok(0) => break,
+                    Ok(_) if sink.last() == Some(&b'\n') => break,
+                    Ok(_) => {}
+                    Err(_) => return ExitCode::FAILURE,
+                }
+            }
+            let reply = rpc_error(Value::Null, -32600, "Invalid request: message is over 1 MiB", None);
+            if writeln!(out, "{reply}").and_then(|_| out.flush()).is_err() {
+                return ExitCode::SUCCESS;
+            }
+            continue;
         }
         let line = String::from_utf8_lossy(&buf);
         let line = line.trim();

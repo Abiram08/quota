@@ -12,6 +12,8 @@ path = "src/main.rs"
 
 [dependencies]
 quota-core.workspace = true
+serde = { workspace = true }
+serde_json.workspace = true
 
 # UI: Slint with the winit backend and the CPU (software) renderer only.
 # No FemtoVG/OpenGL, no Slint system tray (the tray stays native Win32).

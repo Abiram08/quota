@@ -6,6 +6,9 @@ use std::path::Path;
 
 pub const MIN_POLL_SECS: u64 = 60;
 pub const DEFAULT_POLL_SECS: u64 = 180;
+pub const MIN_TOKEN_SCAN_SECS: u64 = 60;
+/// Token log scans are incremental but still touch disk; default 15 minutes.
+pub const DEFAULT_TOKEN_SCAN_SECS: u64 = 900;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -16,14 +19,38 @@ pub struct Config {
     pub enabled_providers: Vec<String>,
     /// Popup colours: follow Windows, or force light / dark.
     pub theme: Theme,
-    /// Starred metrics, always shown under Pinned: `"provider/Label"`,
-    /// e.g. `"claude/Weekly"`.
-    pub pinned: Vec<String>,
     /// Bars and figures show what is left, or what is used.
     pub usage_mode: UsageMode,
     /// Reset times as a countdown ("Resets in 4h 2m") or a clock time.
     pub reset_timers: ResetTimers,
     pub notifications: Notifications,
+    /// Seconds between Claude/Codex session-log scans (minimum 60).
+    pub token_scan_interval_secs: u64,
+    /// Internal alpha flags (onboarding A/B, etc.).
+    #[serde(default)]
+    pub experiments: Experiments,
+}
+
+/// Alpha / beta toggles. Unknown keys are ignored by serde on the root table;
+/// keep values simple strings for manual A/B assignment.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Experiments {
+    /// `auto_connect` (default): first welcome opens Add account once.
+    /// `empty_home`: stay on the empty home call-to-action (variant B).
+    pub onboarding: String,
+}
+
+impl Default for Experiments {
+    fn default() -> Self {
+        Experiments { onboarding: "auto_connect".into() }
+    }
+}
+
+impl Experiments {
+    pub fn onboarding_auto_connect(&self) -> bool {
+        self.onboarding != "empty_home"
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -113,10 +140,11 @@ impl Default for Config {
             poll_interval_secs: DEFAULT_POLL_SECS,
             enabled_providers: crate::providers::ALL_IDS.iter().map(|s| s.to_string()).collect(),
             theme: Theme::System,
-            pinned: Vec::new(),
             usage_mode: UsageMode::Left,
             reset_timers: ResetTimers::Relative,
             notifications: Notifications::default(),
+            token_scan_interval_secs: DEFAULT_TOKEN_SCAN_SECS,
+            experiments: Experiments::default(),
         }
     }
 }
@@ -156,6 +184,9 @@ impl Config {
 
     fn normalize(&mut self) {
         self.poll_interval_secs = self.poll_interval_secs.max(MIN_POLL_SECS);
+        self.token_scan_interval_secs = self.token_scan_interval_secs.max(MIN_TOKEN_SCAN_SECS);
+        let on = self.experiments.onboarding.trim().to_ascii_lowercase();
+        self.experiments.onboarding = if on == "empty_home" { "empty_home".into() } else { "auto_connect".into() };
         self.enabled_providers = self
             .enabled_providers
             .iter()
@@ -167,8 +198,6 @@ impl Config {
                 }
                 acc
             });
-        self.pinned.retain(|k| k.split_once('/').is_some_and(|(p, l)| !p.trim().is_empty() && !l.trim().is_empty()));
-        self.pinned.dedup();
         let t = &mut self.notifications.thresholds_percent_left;
         t.retain(|v| v.is_finite() && *v > 0.0 && *v < 100.0);
         t.sort_by(|a, b| b.total_cmp(a));
@@ -178,9 +207,7 @@ impl Config {
     /// Saves `theme` into config.toml, keeping every other line (and the
     /// user's comments) as they are. Creates the default file first.
     pub fn save_theme(theme: Theme) -> std::io::Result<()> {
-        let path = Self::write_default_if_missing()?;
-        let text = std::fs::read_to_string(&path)?;
-        std::fs::write(&path, with_theme(&text, theme))
+        Self::save_value(None, "theme", &format!("\"{}\"", theme.as_str()))
     }
 
     /// Saves one key (see [`set_value`]) into config.toml in place.
@@ -191,7 +218,7 @@ impl Config {
         let out = set_value(&text, table, key, value);
         // Never write a file Quota itself could not read back.
         Self::parse(&out).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
-        std::fs::write(&path, out)
+        write_atomic(&path, out.as_bytes())
     }
 
     /// Writes a commented default config if none exists. Returns the path.
@@ -206,6 +233,16 @@ impl Config {
         }
         Ok(path)
     }
+}
+
+/// Temp file, then rename over the target: a crash or a full disk mid-write
+/// leaves the old config.toml, never a truncated one.
+fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let tmp = path.with_extension(format!("toml.{}.tmp", std::process::id()));
+    std::fs::write(&tmp, bytes)?;
+    std::fs::rename(&tmp, path).inspect_err(|_| {
+        let _ = std::fs::remove_file(&tmp);
+    })
 }
 
 /// Replaces the top-level `theme = ...` line, or inserts one before the
@@ -288,9 +325,6 @@ enabled_providers = ["claude", "codex", "cursor", "copilot", "openrouter"]
 # Popup colours: "system" follows Windows, or "light" / "dark".
 theme = "system"
 
-# Starred metrics, always shown under Pinned ("provider/Label").
-pinned = []
-
 # Show what is "left" of each limit, or what is "used".
 usage_mode = "left"
 
@@ -303,6 +337,14 @@ enabled = true
 thresholds_percent_left = [30, 10]
 # Notify when the current pace would exhaust a limit before it resets.
 pace_warnings = true
+
+# Seconds between token-log scans (minimum 60). Limits polls still run on
+# poll_interval_secs; this only skips re-reading Claude/Codex jsonl logs.
+token_scan_interval_secs = 900
+
+# Alpha: onboarding = "auto_connect" | "empty_home" (A/B for first-run UX).
+[experiments]
+onboarding = "auto_connect"
 "#;
 
 #[cfg(test)]
@@ -312,6 +354,15 @@ mod tests {
     #[test]
     fn default_toml_matches_defaults() {
         assert_eq!(Config::parse(DEFAULT_TOML).unwrap(), Config::default());
+    }
+
+    #[test]
+    fn token_scan_and_onboarding_ab() {
+        let c = Config::parse("token_scan_interval_secs = 30\n[experiments]\nonboarding = \"empty_home\"").unwrap();
+        assert_eq!(c.token_scan_interval_secs, MIN_TOKEN_SCAN_SECS);
+        assert!(!c.experiments.onboarding_auto_connect());
+        let c2 = Config::parse("[experiments]\nonboarding = \"garbage\"").unwrap();
+        assert!(c2.experiments.onboarding_auto_connect());
     }
 
     #[test]
@@ -376,8 +427,10 @@ mod tests {
         let out = set_value("theme = \"dark\"\n", Some("notifications"), "enabled", "false");
         assert_eq!(out, "theme = \"dark\"\n\n[notifications]\nenabled = false\n");
         // Duplicates collapse to one.
-        let out = set_value("pinned = []\npinned = [\"a/b\"]\n", None, "pinned", "[]");
-        assert_eq!(out, "pinned = []\n");
+        let out = set_value("theme = \"dark\"\ntheme = \"light\"\n", None, "theme", "\"system\"");
+        assert_eq!(out, "theme = \"system\"\n");
+        // A key Quota no longer reads (an old `pinned`) does not stop it loading.
+        assert_eq!(Config::parse("pinned = [\"claude/Weekly\"]\ntheme = \"dark\"\n").unwrap().theme, Theme::Dark);
         // Lists.
         let list = toml_string_list(&["claude".into(), "codex".into()]);
         let out = set_value(DEFAULT_TOML, None, "enabled_providers", &list);

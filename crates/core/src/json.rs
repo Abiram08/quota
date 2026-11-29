@@ -40,20 +40,30 @@ pub fn bool_any(v: &Value, keys: &[&str]) -> Option<bool> {
     any(v, keys).and_then(Value::as_bool)
 }
 
+/// Latest timestamp accepted from outside: 9999-12-31T23:59:59Z. Server and
+/// file values are untrusted; capping them keeps date arithmetic far from
+/// i64 overflow (a panic in debug builds, a wrapped date in release).
+pub const MAX_TS: i64 = 253_402_300_799;
+
+/// Seconds as an i64 if they are a sane duration (0 to `MAX_TS`).
+pub fn secs(n: f64) -> Option<i64> {
+    (n.is_finite() && (0.0..=MAX_TS as f64).contains(&n)).then_some(n as i64)
+}
+
 /// Timestamp from RFC 3339 string, unix seconds, or unix milliseconds
 /// (anything above year ~5138 in seconds is treated as milliseconds).
+/// Values past [`MAX_TS`] are rejected.
 pub fn ts(v: &Value) -> Option<i64> {
     if let Some(s) = v.as_str() {
         if let Some(t) = crate::time::parse_rfc3339(s) {
-            return Some(t);
+            return (0..=MAX_TS).contains(&t).then_some(t);
         }
     }
     let n = num(v)?;
     if n <= 0.0 {
         return None;
     }
-    let secs = if n > 1e11 { n / 1000.0 } else { n };
-    Some(secs as i64)
+    secs(if n > 1e11 { n / 1000.0 } else { n })
 }
 
 pub fn ts_any(v: &Value, keys: &[&str]) -> Option<i64> {
@@ -130,6 +140,12 @@ mod tests {
         assert_eq!(ts(&json!(1_796_511_158)), Some(1_796_511_158));
         assert_eq!(ts(&json!("1794531839765")), Some(1_794_531_839));
         assert_eq!(ts(&json!(0)), None);
+        // Absurd values from a server or file are refused, not wrapped.
+        assert_eq!(ts(&json!(1e300)), None);
+        assert_eq!(ts(&json!("99999999999999999999")), None);
+        assert_eq!(secs(-1.0), None);
+        assert_eq!(secs(f64::NAN), None);
+        assert_eq!(secs(600.0), Some(600));
     }
 
     #[test]

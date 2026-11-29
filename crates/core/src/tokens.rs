@@ -153,7 +153,10 @@ pub fn parse_claude_line(line: &str) -> Option<(i64, String, u64)> {
     let msg = v.get("message")?;
     let u = msg.get("usage")?;
     let n = |k: &str| u.get(k).and_then(Value::as_u64).unwrap_or(0);
-    let tokens = n("input_tokens") + n("output_tokens") + n("cache_creation_input_tokens") + n("cache_read_input_tokens");
+    // Saturating: a corrupt or hostile line must not overflow the count.
+    let tokens = ["input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"]
+        .iter()
+        .fold(0u64, |acc, k| acc.saturating_add(n(k)));
     let ts = crate::time::parse_rfc3339(v.get("timestamp")?.as_str()?)?;
     let id = msg.get("id").and_then(Value::as_str).unwrap_or_default().to_string();
     Some((ts, id, tokens))
@@ -175,6 +178,10 @@ pub fn parse_codex_line(line: &str) -> Option<(i64, u64)> {
     Some((ts, total))
 }
 
+fn add(total: &mut u64, n: u64) {
+    *total = total.saturating_add(n);
+}
+
 /// Reads `path` from the saved offset, updating `st`. Only complete lines
 /// are consumed, so a line being written right now is read next time.
 fn scan_file(path: &Path, source: Source, st: &mut FileState) -> std::io::Result<()> {
@@ -189,19 +196,22 @@ fn scan_file(path: &Path, source: Source, st: &mut FileState) -> std::io::Result
     let mut f = std::fs::File::open(path)?;
     f.seek(SeekFrom::Start(st.offset))?;
     let mut r = BufReader::with_capacity(64 * 1024, f);
-    let mut line = String::new();
+    let mut buf = Vec::new();
     loop {
-        line.clear();
-        let n = r.read_line(&mut line)?;
-        if n == 0 || !line.ends_with('\n') {
+        buf.clear();
+        // Bytes, not read_line: one line of invalid UTF-8 would otherwise
+        // stop the scan at that offset for good.
+        let n = r.read_until(b'\n', &mut buf)?;
+        if n == 0 || buf.last() != Some(&b'\n') {
             break; // EOF or a partial last line
         }
         st.offset += n as u64;
+        let line = String::from_utf8_lossy(&buf);
         match source {
             Source::Claude => {
                 if let Some((ts, id, tokens)) = parse_claude_line(&line) {
                     if id.is_empty() || id != st.last_id {
-                        *st.days.entry(local_day(ts)).or_default() += tokens;
+                        add(st.days.entry(local_day(ts)).or_default(), tokens);
                         st.last_id = id;
                     }
                 }
@@ -211,7 +221,7 @@ fn scan_file(path: &Path, source: Source, st: &mut FileState) -> std::io::Result
                     // The running total restarts with a new session.
                     let delta = if total >= st.last_total { total - st.last_total } else { total };
                     if delta > 0 {
-                        *st.days.entry(local_day(ts)).or_default() += delta;
+                        add(st.days.entry(local_day(ts)).or_default(), delta);
                     }
                     st.last_total = total;
                 }
@@ -274,7 +284,7 @@ pub fn scan_with(claude: Option<&Path>, codex: Option<&Path>, cache_path: &Path,
         };
         t.files += 1;
         for (d, v) in &st.days {
-            *t.days.entry(*d).or_default() += v;
+            add(t.days.entry(*d).or_default(), *v);
         }
     }
     report

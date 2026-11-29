@@ -3,7 +3,7 @@
 
 import { Logo } from "components/logo.slint";
 
-// One line on an All usage card. `kind` 0 is a bar, 1 is text (no bar).
+// One line on a provider's card. `kind` 0 is a bar, 1 is text (no bar).
 // `header` is the account or plan, set on the first line of a group.
 export struct UsageLineData {
     header: string,
@@ -21,7 +21,7 @@ export struct UsageLineData {
     a11y: string,
 }
 
-// One provider card on All usage.
+// One provider's card (opened from its row on the home list).
 export struct UsageCardData {
     logo: Logo,
     initial: string,
@@ -33,23 +33,23 @@ export struct UsageCardData {
     lines: [UsageLineData],
 }
 
-// One row on Priority. `heading` is set on the first row of a section
-// ("Pinned", "Running out", "Used up").
-export struct PriorityRowData {
-    heading: string,
+// One provider on the home list: its tightest limit as a bar of what is
+// used, and the time until that limit resets.
+export struct ProviderRowData {
     logo: Logo,
     initial: string,
-    title: string,
-    subtitle: string,
-    // "58% left". Empty when the row is used up.
-    percent: string,
-    reset: string,
-    // 0 plenty, 1 low, 2 almost gone. The ring uses the same scale.
+    name: string,
+    // 0..=1 of the limit that is used.
+    fill: float,
+    // "12h 51m". Empty when the limit has no reset date.
+    time: string,
+    // 0 plenty left (green), 1 running low (orange), 2 almost gone (red).
     tone: int,
-    used-up: bool,
-    track-path: string,
-    arc-path: string,
-    copy: string,
+    // A word beside the name only when there is news: "Running low",
+    // "Almost gone", "Used up", "Older data". Usually empty.
+    status: string,
+    // 0 neutral, 1 orange, 2 red.
+    status-tone: int,
     a11y: string,
 }
 
@@ -75,4 +75,8 @@ export struct ConnectorData {
     // How to connect, e.g. "Run `claude` in a terminal and sign in".
     how: string,
     connected: bool,
+    // "Sign in at claude.ai/login". Empty when there is no page to open.
+    link-label: string,
+    // The provider's own sign-in page. Empty when there is no page to open.
+    link-url: string,
 }

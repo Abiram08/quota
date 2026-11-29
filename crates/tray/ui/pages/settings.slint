@@ -44,7 +44,7 @@ component SwitchRow inherits Rectangle {
     callback toggled();
     min-height: Theme.row-height-2;
     background: row-touch.pressed ? Theme.press : row-touch.has-hover ? Theme.hover : transparent;
-    animate background { duration: Theme.motion-hover; }
+    animate background { duration: Theme.motion-hover; easing: ease; }
     HorizontalLayout {
         padding-left: Theme.gutter;
         padding-right: Theme.gutter;
@@ -201,7 +201,7 @@ export component SettingsPage inherits VerticalLayout {
                 Rectangle {
                     min-height: Theme.row-height-2;
                     background: provider-touch.pressed ? Theme.press : provider-touch.has-hover ? Theme.hover : transparent;
-                    animate background { duration: Theme.motion-hover; }
+                    animate background { duration: Theme.motion-hover; easing: ease; }
                     HorizontalLayout {
                         padding-left: Theme.gutter;
                         padding-right: Theme.gutter;

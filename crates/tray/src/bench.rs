@@ -1,4 +1,4 @@
-//! `quota-tray --bench-popup <out.txt> [--tab NAME]`
+//! `quota-tray --bench-popup <out.txt>`
 //!
 //! Opens the real Slint popup in this process (no tray icon, no network)
 //! from inside the Slint event loop and writes:
@@ -97,12 +97,9 @@ fn open_and_time(done: impl FnOnce(f64) + 'static) {
     });
 }
 
-pub fn run(out: &std::path::Path, tab: Option<&str>) {
+pub fn run(out: &std::path::Path) {
     crate::with_app(|a| a.ensure_timer());
     crate::popup::set_bench(true);
-    if let Some(t) = tab {
-        crate::popup::set_start_tab(t);
-    }
     let out = out.to_path_buf();
     let log: Log = Rc::new(RefCell::new(Vec::new()));
     after(1000, move || {
