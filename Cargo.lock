@@ -3496,7 +3496,7 @@ dependencies = [
 
 [[package]]
 name = "quota"
-version = "1.0.0-beta.1"
+version = "1.0.0-beta.2"
 dependencies = [
  "quota-core",
  "serde",
@@ -3506,7 +3506,7 @@ dependencies = [
 
 [[package]]
 name = "quota-core"
-version = "1.0.0-beta.1"
+version = "1.0.0-beta.2"
 dependencies = [
  "basic-toml",
  "rusqlite",
@@ -3518,7 +3518,7 @@ dependencies = [
 
 [[package]]
 name = "quota-tray"
-version = "1.0.0-beta.1"
+version = "1.0.0-beta.2"
 dependencies = [
  "quota-core",
  "serde",

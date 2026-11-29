@@ -1,8 +1,8 @@
 # Changelog
 
-## 1.0.0-beta.1 — 2026-11-30
+## 1.0.0-beta.2 — 2026-11-30
 
-First public beta of Quota, a Windows tray app and CLI for AI coding subscription limits and token use. Local only: no account, no server, no telemetry. The download is a portable zip, `quota-windows-x64.zip`. The build is unsigned, and there is no installer yet.
+First downloadable beta of Quota, a Windows tray app and CLI for AI coding subscription limits and token use. Local only: no account, no server, no telemetry. The download is a portable zip, `quota-windows-x64.zip`. The build is unsigned, and there is no installer yet. Tag `v1.0.0-beta.1` published nothing: clippy rejected one closure in the tray.
 
 ### Added
 

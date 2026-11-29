@@ -333,7 +333,7 @@ pub fn open_now() {
     let Ok(ui) = ui::Popup::new() else { return };
     fill_live(&ui);
     if !WELCOME_CONNECT_ONCE.with(|c| c.get()) && crate::config().experiments.onboarding_auto_connect() {
-        let welcome = crate::with_snapshot(|s| model::is_welcome(s)).unwrap_or(false);
+        let welcome = crate::with_snapshot(model::is_welcome).unwrap_or(false);
         if welcome {
             ui.set_connect_open(true);
             WELCOME_CONNECT_ONCE.with(|c| c.set(true));
