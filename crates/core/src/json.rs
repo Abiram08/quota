@@ -5,6 +5,12 @@
 
 use serde_json::Value;
 
+/// Drops a leading UTF-8 BOM. Notepad and some Windows tools write one;
+/// serde and TOML parsers then reject the whole file.
+pub fn strip_bom(bytes: &[u8]) -> &[u8] {
+    bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes)
+}
+
 /// Walks a path of object keys.
 pub fn at<'a>(v: &'a Value, path: &[&str]) -> Option<&'a Value> {
     let mut cur = v;

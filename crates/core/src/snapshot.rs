@@ -86,7 +86,8 @@ impl Snapshot {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(SnapshotError::Missing),
             Err(e) => return Err(SnapshotError::Io(e)),
         };
-        let snap: Snapshot = serde_json::from_slice(&bytes).map_err(|e| SnapshotError::Invalid(e.to_string()))?;
+        // Notepad saves a BOM; serde then rejects the whole snapshot.
+        let snap: Snapshot = serde_json::from_slice(crate::json::strip_bom(&bytes)).map_err(|e| SnapshotError::Invalid(e.to_string()))?;
         if snap.schema != SNAPSHOT_SCHEMA {
             return Err(SnapshotError::Invalid(format!("unknown schema {:?}", snap.schema)));
         }
@@ -175,9 +176,10 @@ impl Snapshot {
             .sort_by_key(|p| order.iter().position(|o| *o == p.id).unwrap_or(usize::MAX));
     }
 
-    /// All non-stale-or-stale limits across providers, most urgent first.
+    /// Current limits across providers, most urgent first. A window that has
+    /// already reset is omitted: its `used` belongs to the previous window.
     pub fn limits_by_urgency(&self, now: i64) -> Vec<&Limit> {
-        let mut v: Vec<&Limit> = self.providers.iter().flat_map(|p| p.limits.iter()).collect();
+        let mut v: Vec<&Limit> = self.providers.iter().flat_map(|p| p.limits.iter()).filter(|l| !l.has_reset(now)).collect();
         v.sort_by(|a, b| crate::pace::urgency(a, now).total_cmp(&crate::pace::urgency(b, now)));
         v
     }
@@ -250,6 +252,11 @@ mod tests {
         std::fs::write(&path, br#"{"schema":"quota.snapshot.v1","fetched_at":"1970-01-01T00:00:00Z","providers":[]}"#)
             .unwrap();
         assert!(Snapshot::read(&path).unwrap().providers.is_empty());
+        // A BOM (Notepad "UTF-8") is not part of the JSON.
+        let mut bom = vec![0xEF, 0xBB, 0xBF];
+        bom.extend_from_slice(br#"{"schema":"quota.snapshot.v1","fetched_at":"1970-01-01T00:00:00Z","providers":[]}"#);
+        std::fs::write(&path, bom).unwrap();
+        assert!(Snapshot::read(&path).unwrap().providers.is_empty());
         let _ = std::fs::remove_dir_all(path.parent().unwrap());
     }
 
@@ -291,5 +298,14 @@ mod tests {
         let ids: Vec<_> = s.providers.iter().map(|p| p.id.as_str()).collect();
         assert_eq!(ids, ["claude", "codex"]);
         assert_eq!(s.limits_by_urgency(1)[0].label, "Monthly");
+    }
+
+    #[test]
+    fn ended_windows_are_not_urgent() {
+        let mut s = Snapshot::default();
+        // 1% left, but the window ended at t=0. It must not outrank a current limit.
+        s.apply("claude", "Claude Code", Ok(vec![lim("Ended", 99.0, Some(0)), lim("Session", 10.0, Some(10_000))]), 1);
+        let labels: Vec<_> = s.limits_by_urgency(1).iter().map(|l| l.label.as_str()).collect();
+        assert_eq!(labels, ["Session"]);
     }
 }

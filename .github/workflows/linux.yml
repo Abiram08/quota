@@ -1,0 +1,32 @@
+name: linux
+
+on:
+  push:
+    branches: [dev, main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_TARGET_DIR: target
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: OpenSSL
+        # ureq's native-tls backend uses SChannel on Windows and OpenSSL here.
+        run: sudo apt-get update && sudo apt-get install -y libssl-dev pkg-config
+      - name: Toolchain
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy
+          rustup default stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Clippy
+        # quota-tray is a Win32 + Slint binary. core and the CLI are portable.
+        run: cargo clippy --workspace --exclude quota-tray --all-targets --locked -- -D warnings
+      - name: Test
+        run: cargo test --workspace --exclude quota-tray --locked

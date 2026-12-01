@@ -141,7 +141,15 @@ pub fn parse_rfc3339(s: &str) -> Option<i64> {
     if !(1..=12).contains(&mo) || !(1..=31).contains(&d) {
         return None;
     }
-    let date = days_from_civil(y, mo as u32, d as u32) * 86_400;
+    // `2026-02-31` and `2025-02-29` are in range digit-wise but are not dates.
+    // days_from_civil would roll them into the next month, and a reset time
+    // would be days off. Reject anything that does not round-trip.
+    let days = days_from_civil(y, mo as u32, d as u32);
+    let (yy, mm, dd) = civil_from_days(days);
+    if yy != y || mm != mo as u32 || dd != d as u32 {
+        return None;
+    }
+    let date = days * 86_400;
     if b.len() == 10 {
         return Some(date);
     }
@@ -172,6 +180,9 @@ pub fn parse_rfc3339(s: &str) -> Option<i64> {
             }
             let oh = num(i + 1..i + 3)?;
             let om = num(i + 4..i + 6)?;
+            if oh > 23 || om > 59 {
+                return None;
+            }
             let o = oh * 3600 + om * 60;
             if sign == b'+' {
                 o
@@ -257,9 +268,26 @@ mod tests {
 
     #[test]
     fn rejects_garbage() {
-        for s in ["", "nope", "2026-13-01", "2026-11-12T25:00:00Z", "2026-11-12T10:00:00+0100", "2026-11-12T10:00:00.Z"] {
+        for s in [
+            "",
+            "nope",
+            "2026-13-01",
+            "2026-11-12T25:00:00Z",
+            "2026-11-12T10:00:00+0100",
+            "2026-11-12T10:00:00.Z",
+            // In range as digits, but not a civil date, so they must not roll forward.
+            "2026-02-31",
+            "2026-04-31",
+            "2025-02-29",
+            "1900-02-29",
+            "2026-11-12T10:00:00+24:00",
+            "2026-11-12T10:00:00+05:60",
+        ] {
             assert_eq!(parse_rfc3339(s), None, "{s}");
         }
+        // 2000 is a leap year (divisible by 400); 1900 above is not.
+        assert_eq!(parse_rfc3339("2000-02-29"), Some(days_from_civil(2000, 2, 29) * 86_400));
+        assert_eq!(parse_rfc3339("1970-01-01T05:30:00+05:30"), Some(0));
     }
 
     #[test]

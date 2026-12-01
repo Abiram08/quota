@@ -41,7 +41,7 @@ pub(crate) fn read_json(path: &Path, missing: &str) -> Result<Value, ProviderErr
         Err(_) => return Err(ProviderError::Unavailable(format!("cannot read {}", file_name(path)))),
     };
     // Some tools write a UTF-8 BOM.
-    let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes);
+    let bytes = crate::json::strip_bom(&bytes);
     serde_json::from_slice(bytes).map_err(|_| ProviderError::Parse(format!("{} is not valid JSON", file_name(path))))
 }
 

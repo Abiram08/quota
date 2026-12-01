@@ -31,8 +31,15 @@ impl Backoff {
     }
 
     pub fn record(&mut self, ok: bool, base_secs: u64, now: i64) {
+        // Use the count *before* incrementing. `delay(base, 0)` is one base
+        // interval: the wait after a success, and the first retry. Incrementing
+        // first made the first failure wait 2×.
+        let already = if ok { 0 } else { self.failures };
+        let delay = i64::try_from(Self::delay(base_secs, already)).unwrap_or(i64::MAX);
         self.failures = if ok { 0 } else { self.failures.saturating_add(1) };
-        self.next_due = now + Self::delay(base_secs, self.failures) as i64;
+        // A poll interval that does not fit in i64 must not wrap `next_due`
+        // into the past (that retries on every tick).
+        self.next_due = now.saturating_add(delay);
     }
 
     /// Makes the provider due immediately (manual refresh).
@@ -60,15 +67,26 @@ mod tests {
     fn success_resets() {
         let mut b = Backoff::default();
         assert!(b.is_due(0));
+        // First failure waits one base interval, the second waits 2×.
         b.record(false, 180, 0);
-        b.record(false, 180, 360);
+        assert_eq!(b.failures(), 1);
+        assert!(!b.is_due(179));
+        assert!(b.is_due(180));
+        b.record(false, 180, 180);
         assert_eq!(b.failures(), 2);
-        assert!(!b.is_due(360 + 719));
-        assert!(b.is_due(360 + 720));
+        assert!(!b.is_due(539));
+        assert!(b.is_due(540));
         b.record(true, 180, 1000);
         assert_eq!(b.failures(), 0);
         assert!(b.is_due(1180));
         b.reset_due();
         assert!(b.is_due(0));
+    }
+
+    #[test]
+    fn huge_interval_is_not_due_immediately() {
+        let mut b = Backoff::default();
+        b.record(false, u64::MAX, 50);
+        assert!(b.next_due() > 50, "a wrapped delay would schedule the retry in the past");
     }
 }

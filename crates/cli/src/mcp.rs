@@ -31,8 +31,9 @@ const MODERN: [&str; 1] = ["2026-07-28"];
 const LEGACY: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const META_VERSION: &str = "io.modelcontextprotocol/protocolVersion";
 const META_CAPS: &str = "io.modelcontextprotocol/clientCapabilities";
-/// `limits_refresh` reuses a snapshot younger than this instead of
-/// calling every provider again (the tray's own minimum interval).
+/// `limits_refresh` reuses a snapshot whose providers were all fetched
+/// successfully less than this long ago, instead of calling every provider
+/// again (the tray's own minimum interval).
 const REFRESH_MIN_SECS: i64 = 60;
 /// Longest request line read from stdin (1 MiB).
 const MAX_LINE: u64 = 1024 * 1024;
@@ -179,16 +180,28 @@ fn call(name: &str, args: &Map<String, Value>) -> Option<Outcome> {
     Some(out)
 }
 
+/// A provider counts as fresh only after a successful fetch. A failure, a
+/// provider that has never been checked, and one missing from the snapshot
+/// are not fresh. `attempted_at` is set on failure too, so a sign-in a few
+/// seconds later was skipped, and the reply said the data had just been fetched.
+fn recently_fetched(p: &quota_core::snapshot::ProviderSnapshot, now: i64) -> bool {
+    !p.stale && p.error.is_none() && p.fetched_at.is_some_and(|t| now.saturating_sub(t) < REFRESH_MIN_SECS)
+}
+
+fn snapshot_is_fresh(snap: &quota_core::snapshot::Snapshot, only: Option<&[String]>, enabled: &[String], now: i64) -> bool {
+    let ids: &[String] = match only {
+        Some(ids) => ids,
+        None => enabled,
+    };
+    !ids.is_empty() && ids.iter().all(|id| snap.provider(id).is_some_and(|p| recently_fetched(p, now)))
+}
+
 fn refresh(only: Option<&[String]>) -> Outcome {
     let now = time::now();
+    let enabled = quota_core::config::Config::load().0.enabled_providers;
     // Reuse a fresh snapshot that already covers what was asked for.
     if let Ok(snap) = quota_core::snapshot::Snapshot::load() {
-        let covered = |id: &str| snap.provider(id).and_then(|p| p.attempted_at).is_some_and(|t| now - t < REFRESH_MIN_SECS);
-        let all_fresh = match only {
-            Some(ids) => ids.iter().all(|i| covered(i)),
-            None => !snap.providers.is_empty() && snap.providers.iter().all(|p| covered(&p.id)),
-        };
-        if all_fresh {
+        if snapshot_is_fresh(&snap, only, &enabled, now) {
             let scoped = output::scoped(&snap, only);
             let mut v = limits_cmd::doc(&scoped, now, &[]);
             v["refresh"] = json!({"outcome": "unchanged", "message": "Fetched less than a minute ago; not fetched again."});
@@ -476,6 +489,28 @@ mod tests {
         assert_eq!(r["result"]["structuredContent"]["schema"], "quota.tools.v1");
         let text = r["result"]["content"][0]["text"].as_str().unwrap();
         assert_eq!(serde_json::from_str::<Value>(text).unwrap(), r["result"]["structuredContent"]);
+    }
+
+    #[test]
+    fn refresh_reuses_only_a_recent_success() {
+        use quota_core::snapshot::Snapshot;
+        use quota_core::ProviderError;
+        let now = 1_000;
+        let enabled = vec!["claude".into(), "codex".into()];
+        let mut snap = Snapshot::default();
+        snap.apply("claude", "Claude", Ok(vec![]), now - 10);
+        // Codex has never been fetched: a full refresh must not be skipped.
+        assert!(!snapshot_is_fresh(&snap, None, &enabled, now));
+        let only = vec!["claude".into()];
+        assert!(snapshot_is_fresh(&snap, Some(&only), &enabled, now));
+        // A failure is not a fetch, even when the attempt just happened.
+        snap.apply("claude", "Claude", Err(ProviderError::Network("down".into())), now);
+        assert!(!snapshot_is_fresh(&snap, Some(&only), &enabled, now));
+        // Nor is a success that is already a minute old.
+        snap.apply("claude", "Claude", Ok(vec![]), now - REFRESH_MIN_SECS);
+        assert!(!snapshot_is_fresh(&snap, Some(&only), &enabled, now));
+        snap.apply("claude", "Claude", Ok(vec![]), now - REFRESH_MIN_SECS + 1);
+        assert!(snapshot_is_fresh(&snap, Some(&only), &enabled, now));
     }
 
     #[test]

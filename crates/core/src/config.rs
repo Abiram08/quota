@@ -177,6 +177,9 @@ impl Config {
     }
 
     pub fn parse(text: &str) -> Result<Config, String> {
+        // Notepad's UTF-8 BOM is U+FEFF. basic-toml rejects the file if it
+        // stays, and Quota would then ignore every setting.
+        let text = text.strip_prefix('\u{FEFF}').unwrap_or(text);
         let mut c: Config = basic_toml::from_str(text).map_err(|e| e.to_string())?;
         c.normalize();
         Ok(c)
@@ -262,6 +265,7 @@ fn assigns(t: &str, key: &str) -> bool {
 /// duplicates; otherwise inserts it at the end of that section (before the
 /// first table for top-level keys), creating `[table]` if needed.
 pub fn set_value(text: &str, table: Option<&str>, key: &str, value: &str) -> String {
+    let text = text.strip_prefix('\u{FEFF}').unwrap_or(text);
     let line = format!("{key} = {value}");
     let header = table.map(|t| format!("[{t}]"));
     let mut out: Vec<String> = Vec::new();
@@ -315,8 +319,8 @@ pub fn toml_string_list(items: &[String]) -> String {
 }
 
 pub const DEFAULT_TOML: &str = r#"# Quota configuration
-# Seconds between usage polls (minimum 60). Failing providers back off
-# exponentially up to 30 minutes.
+# Seconds between usage polls (minimum 60). A failing provider is retried
+# after one interval, then 2x, 4x, up to 30 minutes.
 poll_interval_secs = 180
 
 # Providers to show, in order: claude, codex, cursor, copilot, openrouter
@@ -444,6 +448,11 @@ mod tests {
     fn empty_and_broken() {
         assert_eq!(Config::parse("").unwrap(), Config::default());
         assert!(Config::parse("poll_interval_secs = \"x\"").is_err());
+        // A BOM must not hide the settings, and saving drops it.
+        assert_eq!(Config::parse("\u{FEFF}theme = \"dark\"\n").unwrap().theme, Theme::Dark);
+        let out = set_value("\u{FEFF}theme = \"light\"\n", None, "theme", "\"dark\"");
+        assert!(!out.starts_with('\u{FEFF}'));
+        assert_eq!(Config::parse(&out).unwrap().theme, Theme::Dark);
         let dir = std::env::temp_dir().join(format!("quota-cfg-{}", std::process::id()));
         let (c, warn) = Config::load_from(&dir.join("missing.toml"));
         assert_eq!(c, Config::default());

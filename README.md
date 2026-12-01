@@ -303,7 +303,7 @@ than Quota's own data.
 Settings changes are saved to `config.toml`. You can also edit it directly:
 
 ```toml
-poll_interval_secs = 180              # 60 or more; failures back off up to 30 minutes
+poll_interval_secs = 180              # 60 or more; failures wait 1x, then 2x, 4x, up to 30 minutes
 token_scan_interval_secs = 900        # how often Claude and Codex logs are re-read
 theme = "system"                      # system, light or dark
 usage_mode = "left"                   # left or used

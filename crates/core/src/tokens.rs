@@ -244,10 +244,12 @@ fn save_cache(path: &Path, c: &Cache) {
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
-    let tmp = path.with_extension("json.tmp");
+    // The tray and `quota tokens list` both write this file. A shared temp
+    // name lets the two writes interleave into one corrupt cache.
+    let tmp = path.with_extension(format!("json.{}.tmp", std::process::id()));
     if let Ok(bytes) = serde_json::to_vec(c) {
-        if std::fs::write(&tmp, bytes).is_ok() {
-            let _ = std::fs::rename(&tmp, path);
+        if std::fs::write(&tmp, bytes).is_ok() && std::fs::rename(&tmp, path).is_err() {
+            let _ = std::fs::remove_file(&tmp);
         }
     }
 }
