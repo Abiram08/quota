@@ -1,19 +1,25 @@
-// Provider logos: single-colour SVGs (simple-icons, CC0; see README.md)
-// embedded at build time and tinted with `colorize`. Providers without a
-// licensed glyph get their initial instead.
+// Provider logos: single-colour SVGs (simple-icons, CC0; Lobe Icons, MIT;
+// see README.md) embedded at build time and tinted with `colorize`.
+// Providers without a glyph get their initial instead.
 
 import { Theme } from "../theme.slint";
 
-export enum Logo { none, claude, openai, cursor, copilot, openrouter }
+export enum Logo {
+    none, claude, openai, copilot, openrouter, grok, gemini, opencode, zai, kimi,
+    minimax, commandcode, deepseek
+}
 
-// Each provider's own colour in the rail. A near-black brand (Cursor) uses
-// the text colour so it stays visible in both themes.
+// Each provider's own colour. Near-black marks (Grok, Z.ai, Kimi,
+// OpenCode, Command Code) use the text colour, so they show in both themes.
 export global Brand {
     public pure function tint(l: Logo) -> color {
         if l == Logo.claude { return Theme.brand-claude; }
         if l == Logo.openai { return Theme.brand-codex; }
         if l == Logo.copilot { return Theme.brand-copilot; }
         if l == Logo.openrouter { return Theme.brand-openrouter; }
+        if l == Logo.gemini { return Theme.brand-gemini; }
+        if l == Logo.minimax { return Theme.brand-minimax; }
+        if l == Logo.deepseek { return Theme.brand-deepseek; }
         return Theme.text;
     }
 }
@@ -28,9 +34,16 @@ export component LogoGlyph inherits Rectangle {
 
     property <image> source: root.logo == Logo.claude ? @image-url("../icons/claude.svg")
         : root.logo == Logo.openai ? @image-url("../icons/openai.svg")
-        : root.logo == Logo.cursor ? @image-url("../icons/cursor.svg")
         : root.logo == Logo.copilot ? @image-url("../icons/githubcopilot.svg")
         : root.logo == Logo.openrouter ? @image-url("../icons/openrouter.svg")
+        : root.logo == Logo.grok ? @image-url("../icons/grok.svg")
+        : root.logo == Logo.gemini ? @image-url("../icons/gemini.svg")
+        : root.logo == Logo.opencode ? @image-url("../icons/opencode.svg")
+        : root.logo == Logo.zai ? @image-url("../icons/zai.svg")
+        : root.logo == Logo.kimi ? @image-url("../icons/kimi.svg")
+        : root.logo == Logo.minimax ? @image-url("../icons/minimax.svg")
+        : root.logo == Logo.commandcode ? @image-url("../icons/commandcode.svg")
+        : root.logo == Logo.deepseek ? @image-url("../icons/deepseek.svg")
         : @image-url("");
 
     if root.logo != Logo.none: Image {
