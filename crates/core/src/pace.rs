@@ -69,114 +69,12 @@ pub fn urgency(limit: &Limit, now: i64) -> f64 {
     }
 }
 
-/// Burn budget: how fast the remaining amount can be used so that it lasts
-/// exactly until reset. Expressed in percent of the limit per hour or per
-/// day, whichever reads better.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Budget {
-    /// Percent of the whole limit per `per` (e.g. 0.5 %/day).
-    pub percent: f64,
-    pub per: BudgetUnit,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BudgetUnit {
-    Hour,
-    Day,
-}
-
-impl Budget {
-    /// `0.5%/day`, `12%/h`, `<0.1%/day`.
-    pub fn label(&self) -> String {
-        let unit = match self.per {
-            BudgetUnit::Hour => "h",
-            BudgetUnit::Day => "day",
-        };
-        let p = self.percent;
-        if p < 0.1 {
-            format!("<0.1%/{unit}")
-        } else if p < 10.0 {
-            // One decimal, without a pointless ".0" (`6%/h`, `0.5%/day`).
-            let v = (p * 10.0).round() / 10.0;
-            if v.fract() == 0.0 {
-                format!("{}%/{unit}", v as i64)
-            } else {
-                format!("{v:.1}%/{unit}")
-            }
-        } else {
-            format!("{}%/{unit}", p.round() as i64)
-        }
-    }
-}
-
-/// `None` when the reset time is unknown, already passed, or nothing is left.
-pub fn budget(limit: &Limit, now: i64) -> Option<Budget> {
-    let reset = limit.resets_at?;
-    let remaining = reset - now;
-    let left = limit.percent_left();
-    if remaining <= 0 || left <= 0.0 {
-        return None;
-    }
-    let per_hour = left / (remaining as f64 / 3600.0);
-    // Windows longer than two days read better per day.
-    Some(if remaining > 2 * 86_400 {
-        Budget { percent: per_hour * 24.0, per: BudgetUnit::Day }
-    } else {
-        Budget { percent: per_hour, per: BudgetUnit::Hour }
-    })
-}
-
-/// Human budget text. With under an hour to go a rate per hour overstates
-/// things (`203%/h`), so it reads `62% in 18m` instead.
-pub fn budget_label(limit: &Limit, now: i64) -> Option<String> {
-    let b = budget(limit, now)?;
-    let remaining = limit.resets_at? - now;
-    if remaining < 3600 {
-        return Some(format!(
-            "{}% in {}",
-            limit.percent_left().floor() as i64,
-            crate::format::duration(remaining)
-        ));
-    }
-    Some(b.label())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::Unit;
 
     const H: i64 = 3600;
-
-    #[test]
-    fn budget_label_short_window() {
-        // 62% left, 18 minutes to go.
-        let l = lim(38.0, 0, 5 * H);
-        assert_eq!(budget_label(&l, 5 * H - 18 * 60).as_deref(), Some("62% in 18m"));
-        assert_eq!(budget_label(&l, 2 * H).as_deref(), Some("21%/h"));
-    }
-
-    #[test]
-    fn budget_per_hour_and_day() {
-        // 60% left with 3h to go -> 20%/h.
-        let b = budget(&lim(40.0, 0, 5 * H), 2 * H).unwrap();
-        assert_eq!(b.per, BudgetUnit::Hour);
-        assert!((b.percent - 20.0).abs() < 1e-9);
-        assert_eq!(b.label(), "20%/h");
-        // 12% left with 24 days to go -> 0.5%/day.
-        let b = budget(&lim(88.0, 0, 30 * 24 * H), 6 * 24 * H).unwrap();
-        assert_eq!(b.per, BudgetUnit::Day);
-        assert_eq!(b.label(), "0.5%/day");
-        // Exhausted, past reset, or unknown reset -> none.
-        assert!(budget(&lim(100.0, 0, 5 * H), H).is_none());
-        assert!(budget(&lim(10.0, 0, 5 * H), 6 * H).is_none());
-        let mut l = lim(10.0, 0, 5 * H);
-        l.resets_at = None;
-        assert!(budget(&l, H).is_none());
-        assert_eq!(Budget { percent: 0.04, per: BudgetUnit::Day }.label(), "<0.1%/day");
-        assert_eq!(Budget { percent: 6.02, per: BudgetUnit::Hour }.label(), "6%/h");
-        assert_eq!(Budget { percent: 3.75, per: BudgetUnit::Hour }.label(), "3.8%/h");
-    }
 
     fn lim(used: f64, start: i64, end: i64) -> Limit {
         Limit {

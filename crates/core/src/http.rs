@@ -38,10 +38,14 @@ pub fn get_json(url: &str, headers: &[(&str, &str)]) -> Result<Value, ProviderEr
 
 /// POST of a JSON body returning parsed JSON.
 pub fn post_json(url: &str, headers: &[(&str, &str)], body: &str) -> Result<Value, ProviderError> {
+    post(url, headers, "application/json", body)
+}
+
+fn post(url: &str, headers: &[(&str, &str)], content_type: &str, body: &str) -> Result<Value, ProviderError> {
     let mut req = agent()
         .post(url)
         .header("Accept", "application/json")
-        .header("Content-Type", "application/json");
+        .header("Content-Type", content_type);
     for (k, v) in headers {
         req = req.header(*k, *v);
     }

@@ -275,8 +275,8 @@ mod tests {
     #[test]
     fn failure_without_history_is_unavailable() {
         let mut s = Snapshot::default();
-        s.apply("cursor", "Cursor", Err(ProviderError::NotConfigured("not signed in".into())), 5);
-        let p = s.provider("cursor").unwrap();
+        s.apply("grok", "Grok", Err(ProviderError::NotConfigured("not signed in".into())), 5);
+        let p = s.provider("grok").unwrap();
         assert!(p.is_unavailable());
         assert!(!p.stale);
     }

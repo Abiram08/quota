@@ -4,7 +4,7 @@
 //! * [`pace`] — elapsed fraction, projected usage, `runs_out_at`.
 //! * [`snapshot`] — the on-disk cache shared by the CLI and the tray.
 //! * [`config`] — `%APPDATA%\quota\config.toml`.
-//! * [`providers`] — Claude Code, Codex, Cursor, GitHub Copilot, OpenRouter.
+//! * [`providers`] — Claude Code, Codex, GitHub Copilot, Grok, OpenRouter.
 //!
 //! Secrets rule: provider code reads other tools' credentials read-only and
 //! never puts token material into a [`ProviderError`], a [`Limit`] or a log.
@@ -35,6 +35,8 @@ pub enum Unit {
     Percent,
     Requests,
     Usd,
+    /// Chinese yuan, for balances on Chinese platforms.
+    Cny,
     Credits,
 }
 
@@ -44,6 +46,7 @@ impl Unit {
             Unit::Percent => "percent",
             Unit::Requests => "requests",
             Unit::Usd => "usd",
+            Unit::Cny => "cny",
             Unit::Credits => "credits",
         }
     }

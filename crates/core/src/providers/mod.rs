@@ -4,8 +4,11 @@
 pub mod claude;
 pub mod codex;
 pub mod copilot;
-pub mod cursor;
 pub mod detect;
+pub mod gemini;
+pub mod grok;
+pub mod keyed;
+pub mod opencode;
 pub mod openrouter;
 
 use crate::config::Config;
@@ -13,16 +16,30 @@ use crate::{Provider, ProviderError};
 use serde_json::Value;
 use std::path::Path;
 
-pub const ALL_IDS: [&str; 5] = ["claude", "codex", "cursor", "copilot", "openrouter"];
+pub const ALL_IDS: [&str; 13] = [
+    "claude", "codex", "copilot", "grok", "openrouter", "gemini", "opencode", "zai", "kimi-code", "minimax", "commandcode",
+    "deepseek", "kimi",
+];
+
+/// Providers whose numbers have not yet been compared with a real account.
+/// The app labels them Beta.
+pub const BETA: [&str; 9] =
+    ["copilot", "gemini", "opencode", "zai", "kimi-code", "minimax", "commandcode", "deepseek", "kimi"];
+
+pub fn is_beta(id: &str) -> bool {
+    BETA.contains(&id)
+}
 
 pub fn by_id(id: &str, cfg: &Config) -> Option<Box<dyn Provider>> {
     Some(match id {
         "claude" => Box::new(claude::Claude { max_cache_age_secs: cfg.poll_interval_secs as i64 }),
         "codex" => Box::new(codex::Codex),
-        "cursor" => Box::new(cursor::Cursor),
         "copilot" => Box::new(copilot::Copilot),
         "openrouter" => Box::new(openrouter::OpenRouter),
-        _ => return None,
+        "grok" => Box::new(grok::Grok),
+        "gemini" => Box::new(gemini::Gemini),
+        "opencode" => Box::new(opencode::OpenCode),
+        _ => return keyed::find(id).map(|k| Box::new(k) as Box<dyn Provider>),
     })
 }
 
@@ -75,5 +92,29 @@ pub(crate) fn check_jwt_expiry(token: &str, now: i64, tool_hint: &str) -> Result
     match crate::json::jwt_exp(token) {
         Some(exp) if exp <= now => Err(ProviderError::Auth(format!("token expired; {tool_hint}"))),
         _ => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod live {
+    /// Asks every provider for real, with the sign-ins on this PC. Prints
+    /// outcomes only, never keys. Run: cargo test -p quota-core live -- --ignored --nocapture
+    #[test]
+    #[ignore = "network and real sign-ins"]
+    fn every_provider_answers() {
+        let cfg = crate::config::Config::default();
+        for id in super::ALL_IDS {
+            let p = super::by_id(id, &cfg).expect(id);
+            match p.fetch() {
+                Ok(limits) => {
+                    let rows: Vec<String> = limits
+                        .iter()
+                        .map(|l| format!("{} {}/{} {:?} plan={:?}", l.label, l.used, l.limit, l.unit, l.account_label))
+                        .collect();
+                    println!("{id:12} OK   {}", rows.join("; "));
+                }
+                Err(e) => println!("{id:12} {:4} {}", e.kind(), e.message()),
+            }
+        }
     }
 }

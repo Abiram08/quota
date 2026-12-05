@@ -17,6 +17,8 @@ pub struct Config {
     pub poll_interval_secs: u64,
     /// Provider ids to fetch, in display order.
     pub enabled_providers: Vec<String>,
+    /// Provider ids pinned to the top of the home.
+    pub pinned_providers: Vec<String>,
     /// Popup colours: follow Windows, or force light / dark.
     pub theme: Theme,
     /// Bars and figures show what is left, or what is used.
@@ -36,7 +38,7 @@ pub struct Config {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Experiments {
-    /// `auto_connect` (default): first welcome opens Add account once.
+    /// `auto_connect` (default): a new install opens on Connect an account.
     /// `empty_home`: stay on the empty home call-to-action (variant B).
     pub onboarding: String,
 }
@@ -128,17 +130,30 @@ impl Theme {
 #[serde(default)]
 pub struct Notifications {
     pub enabled: bool,
-    /// Notify when percent *left* drops to or below each value.
+    /// Notify when percent *left* drops to or below each value, for limits
+    /// that are not a session, week or month window.
     pub thresholds_percent_left: Vec<f64>,
+    /// Percent left that triggers a toast for a session (5 hour) window.
+    pub session_percent_left: f64,
+    /// ... for a weekly window.
+    pub weekly_percent_left: f64,
+    /// ... for a monthly window.
+    pub monthly_percent_left: f64,
     /// Notify when pace says a limit will run out before it resets.
     pub pace_warnings: bool,
 }
+
+/// The providers on by default: the five from before the Connect step.
+/// Providers added later are never turned on without the user choosing
+/// Connect, because turning one on means reading its sign-in.
+pub const DEFAULT_PROVIDERS: [&str; 5] = ["claude", "codex", "copilot", "grok", "openrouter"];
 
 impl Default for Config {
     fn default() -> Self {
         Config {
             poll_interval_secs: DEFAULT_POLL_SECS,
-            enabled_providers: crate::providers::ALL_IDS.iter().map(|s| s.to_string()).collect(),
+            enabled_providers: DEFAULT_PROVIDERS.iter().map(|s| s.to_string()).collect(),
+            pinned_providers: Vec::new(),
             theme: Theme::System,
             usage_mode: UsageMode::Left,
             reset_timers: ResetTimers::Relative,
@@ -151,7 +166,14 @@ impl Default for Config {
 
 impl Default for Notifications {
     fn default() -> Self {
-        Notifications { enabled: true, thresholds_percent_left: vec![30.0, 10.0], pace_warnings: true }
+        Notifications {
+            enabled: true,
+            thresholds_percent_left: vec![30.0, 10.0],
+            session_percent_left: 20.0,
+            weekly_percent_left: 10.0,
+            monthly_percent_left: 10.0,
+            pace_warnings: true,
+        }
     }
 }
 
@@ -189,6 +211,24 @@ impl Config {
         self.experiments.onboarding = if on == "empty_home" { "empty_home".into() } else { "auto_connect".into() };
         self.enabled_providers = self
             .enabled_providers
+            .iter()
+            .map(|s| s.trim().to_ascii_lowercase())
+            // Cursor was replaced by Grok; an old config keeps its slot.
+            .map(|s| if s == "cursor" { "grok".to_string() } else { s })
+            .filter(|s| crate::providers::ALL_IDS.contains(&s.as_str()))
+            .fold(Vec::new(), |mut acc, s| {
+                if !acc.contains(&s) {
+                    acc.push(s);
+                }
+                acc
+            });
+        // The default before OpenRouter was added gains it, as it did then.
+        // Nothing newer is turned on here: that needs the user's Connect.
+        if self.enabled_providers == ["claude", "codex", "copilot", "grok"] {
+            self.enabled_providers = DEFAULT_PROVIDERS.iter().map(|s| (*s).to_string()).collect();
+        }
+        self.pinned_providers = self
+            .pinned_providers
             .iter()
             .map(|s| s.trim().to_ascii_lowercase())
             .filter(|s| crate::providers::ALL_IDS.contains(&s.as_str()))
@@ -319,8 +359,10 @@ pub const DEFAULT_TOML: &str = r#"# Quota configuration
 # exponentially up to 30 minutes.
 poll_interval_secs = 180
 
-# Providers to show, in order: claude, codex, cursor, copilot, openrouter
-enabled_providers = ["claude", "codex", "cursor", "copilot", "openrouter"]
+# Providers to show, in order.
+enabled_providers = ["claude", "codex", "copilot", "grok", "openrouter"]
+# Providers pinned to the top of the home (a pin button shows on each row).
+pinned_providers = []
 
 # Popup colours: "system" follows Windows, or "light" / "dark".
 theme = "system"
@@ -333,7 +375,12 @@ reset_timers = "relative"
 
 [notifications]
 enabled = true
-# Notify when a limit has this many percent LEFT (or less).
+# Notify when a session (5 hour), weekly or monthly limit has this many
+# percent LEFT (or less).
+session_percent_left = 20
+weekly_percent_left = 10
+monthly_percent_left = 10
+# Any other limit (a daily one, say) uses this list.
 thresholds_percent_left = [30, 10]
 # Notify when the current pace would exhaust a limit before it resets.
 pace_warnings = true
@@ -354,6 +401,37 @@ mod tests {
     #[test]
     fn default_toml_matches_defaults() {
         assert_eq!(Config::parse(DEFAULT_TOML).unwrap(), Config::default());
+    }
+
+    #[test]
+    fn default_file_matches_default_settings() {
+        // What a new user's config.toml says must be what Quota does without one.
+        let c = Config::parse(DEFAULT_TOML).unwrap();
+        let d = Config::default();
+        assert_eq!(c.enabled_providers, d.enabled_providers);
+        assert_eq!(c.pinned_providers, d.pinned_providers);
+        assert_eq!(c.notifications, d.notifications);
+    }
+
+    #[test]
+    fn pinned_providers_are_cleaned_and_survive_a_save() {
+        let c = Config::parse("pinned_providers = [\"Grok\", \"bogus\", \"grok\", \"claude\"]").unwrap();
+        assert_eq!(c.pinned_providers, vec!["grok", "claude"], "known ids, once, in the order pinned");
+        let list = toml_string_list(&["codex".to_string()]);
+        let saved = set_value(DEFAULT_TOML, None, "pinned_providers", &list);
+        assert_eq!(Config::parse(&saved).unwrap().pinned_providers, vec!["codex"]);
+    }
+
+    #[test]
+    fn a_new_install_can_have_nothing_connected() {
+        let saved = set_value(DEFAULT_TOML, None, "enabled_providers", "[]");
+        assert!(Config::parse(&saved).unwrap().enabled_providers.is_empty());
+    }
+
+    #[test]
+    fn old_cursor_entry_becomes_grok() {
+        let c = Config::parse("enabled_providers = [\"claude\", \"cursor\"]").unwrap();
+        assert_eq!(c.enabled_providers, vec!["claude", "grok"]);
     }
 
     #[test]
@@ -383,7 +461,11 @@ mod tests {
         )
         .unwrap();
         assert_eq!(c.poll_interval_secs, MIN_POLL_SECS);
-        assert_eq!(c.enabled_providers, vec!["codex"]);
+        assert_eq!(c.enabled_providers, vec!["codex"], "a custom list is not rewritten");
+        let upgraded = Config::parse("enabled_providers = [\"claude\", \"codex\", \"copilot\", \"grok\"]").unwrap();
+        assert_eq!(upgraded.enabled_providers, DEFAULT_PROVIDERS, "an old default gains OpenRouter only");
+        let current = Config::parse("enabled_providers = [\"claude\", \"codex\", \"copilot\", \"grok\", \"openrouter\"]").unwrap();
+        assert_eq!(current.enabled_providers, DEFAULT_PROVIDERS, "providers added later stay off until Connect");
         assert_eq!(c.notifications.thresholds_percent_left, vec![50.0, 5.0]);
         assert!(c.notifications.enabled);
     }

@@ -1,7 +1,7 @@
 //! Human-readable durations, reset times and amounts shared by CLI and tray.
 
 use crate::time::{civil_local, Civil};
-use crate::{Limit, Unit};
+use crate::Unit;
 
 const WEEKDAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -78,15 +78,8 @@ pub fn amount(v: f64, unit: Unit) -> String {
         Unit::Percent => format!("{}%", round_pct(v)),
         Unit::Requests => format!("{}", v.round() as i64),
         Unit::Usd => format!("${v:.2}"),
+        Unit::Cny => format!("¥{v:.2}"),
         Unit::Credits => format!("{} cr", v.round() as i64),
-    }
-}
-
-/// `18%` for percent units, `120 / 300` otherwise.
-pub fn usage(l: &Limit) -> String {
-    match l.unit {
-        Unit::Percent => amount(l.used, l.unit),
-        _ => format!("{} / {}", amount(l.used, l.unit), amount(l.limit, l.unit)),
     }
 }
 

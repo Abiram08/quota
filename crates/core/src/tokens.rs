@@ -292,10 +292,18 @@ pub fn scan_with(claude: Option<&Path>, codex: Option<&Path>, cache_path: &Path,
 
 /// Scans this PC's Claude Code and Codex logs (incremental, cached).
 pub fn scan(now: i64) -> Report {
+    scan_only(now, true, true)
+}
+
+/// Like [`scan`], but reads only the tools the user connected. A tool left
+/// out is never opened, and its old entries drop out of the cache.
+pub fn scan_only(now: i64, claude: bool, codex: bool) -> Report {
     let Some(cache) = crate::paths::data_dir().map(|d| d.join("tokens-cache.json")) else {
         return Report::default();
     };
-    scan_with(claude_root().as_deref(), codex_root().as_deref(), &cache, now)
+    let claude = claude.then(claude_root).flatten();
+    let codex = codex.then(codex_root).flatten();
+    scan_with(claude.as_deref(), codex.as_deref(), &cache, now)
 }
 
 #[cfg(test)]
