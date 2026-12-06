@@ -1,0 +1,42 @@
+name: Bug report
+description: Something in Quota is wrong or broken
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: "**Do not paste tokens, API keys or `auth.json`.** Check screenshots for your email address."
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Quota version
+      description: Shown on the welcome screen and in About Quota.
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      placeholder: Windows 11 24H2
+    validations:
+      required: true
+  - type: input
+    id: provider
+    attributes:
+      label: Provider, if it is about one
+  - type: textarea
+    id: output
+    attributes:
+      label: Output of `quota-tray --doctor`
+      render: json

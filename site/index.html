@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Quota: your AI limits, in the taskbar</title>
-  <meta name="description" content="Quota shows how much of Claude Code, Codex, Cursor, Copilot and OpenRouter you have left, and when each limit resets. A free Windows tray app that runs locally, with no account.">
+  <meta name="description" content="Quota shows how much of Claude Code, Codex, Copilot, Grok, OpenRouter and 11 more AI tools you have left, and when each limit resets. A free Windows tray app that runs locally, with no account.">
   <meta name="theme-color" content="#FF5A0A">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Quota: your AI limits, in the taskbar">
@@ -39,8 +39,15 @@
     <symbol id="i-lock" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="16" height="11" x="4" y="11" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></g></symbol>
     <symbol id="i-route" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.5 6H15a3.5 3.5 0 0 1 0 7H9a3.5 3.5 0 0 0 0 7h6.5"/></g></symbol>
     <symbol id="i-ban" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/></g></symbol>
-    <symbol id="logo-cursor" viewBox="0 0 24 24"><path fill="currentColor" d="M11.503.131 1.891 5.678a.84.84 0 0 0-.42.726v11.188c0 .3.162.575.42.724l9.609 5.55a1 1 0 0 0 .998 0l9.61-5.55a.84.84 0 0 0 .42-.724V6.404a.84.84 0 0 0-.42-.726L12.497.131a1.01 1.01 0 0 0-.996 0M2.657 6.338h18.55c.263 0 .43.287.297.515L12.23 22.918c-.062.107-.229.064-.229-.06V12.335a.59.59 0 0 0-.295-.51l-9.11-5.257c-.109-.063-.064-.23.061-.23"/></symbol>
+    <symbol id="logo-grok" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M9.27 15.29l7.978-5.897c.391-.29.95-.177 1.137.272.98 2.369.542 5.215-1.41 7.169-1.951 1.954-4.667 2.382-7.149 1.406l-2.711 1.257c3.889 2.661 8.611 2.003 11.562-.953 2.341-2.344 3.066-5.539 2.388-8.42l.006.007c-.983-4.232.242-5.924 2.75-9.383.06-.082.12-.164.179-.248l-3.301 3.305v-.01L9.267 15.292M7.623 16.723c-2.792-2.67-2.31-6.801.071-9.184 1.761-1.763 4.647-2.483 7.166-1.425l2.705-1.25a7.808 7.808 0 00-1.829-1A8.975 8.975 0 005.984 5.83c-2.533 2.536-3.33 6.436-1.962 9.764 1.022 2.487-.653 4.246-2.34 6.022-.599.63-1.199 1.259-1.682 1.925l7.62-6.815"/></symbol>
     <symbol id="logo-copilot" viewBox="0 0 24 24"><path fill="currentColor" d="M23.922 16.997C23.061 18.492 18.063 22.02 12 22.02 5.937 22.02.939 18.492.078 16.997A.641.641 0 0 1 0 16.741v-2.869a.883.883 0 0 1 .053-.22c.372-.935 1.347-2.292 2.605-2.656.167-.429.414-1.055.644-1.517a10.098 10.098 0 0 1-.052-1.086c0-1.331.282-2.499 1.132-3.368.397-.406.89-.717 1.474-.952C7.255 2.937 9.248 1.98 11.978 1.98c2.731 0 4.767.957 6.166 2.093.584.235 1.077.546 1.474.952.85.869 1.132 2.037 1.132 3.368 0 .368-.014.733-.052 1.086.23.462.477 1.088.644 1.517 1.258.364 2.233 1.721 2.605 2.656a.841.841 0 0 1 .053.22v2.869a.641.641 0 0 1-.078.256Zm-11.75-5.992h-.344a4.359 4.359 0 0 1-.355.508c-.77.947-1.918 1.492-3.508 1.492-1.725 0-2.989-.359-3.782-1.259a2.137 2.137 0 0 1-.085-.104L4 11.746v6.585c1.435.779 4.514 2.179 8 2.179 3.486 0 6.565-1.4 8-2.179v-6.585l-.098-.104s-.033.045-.085.104c-.793.9-2.057 1.259-3.782 1.259-1.59 0-2.738-.545-3.508-1.492a4.359 4.359 0 0 1-.355-.508Zm2.328 3.25c.549 0 1 .451 1 1v2c0 .549-.451 1-1 1-.549 0-1-.451-1-1v-2c0-.549.451-1 1-1Zm-5 0c.549 0 1 .451 1 1v2c0 .549-.451 1-1 1-.549 0-1-.451-1-1v-2c0-.549.451-1 1-1Zm3.313-6.185c.136 1.057.403 1.913.878 2.497.442.544 1.134.938 2.344.938 1.573 0 2.292-.337 2.657-.751.384-.435.558-1.15.558-2.361 0-1.14-.243-1.847-.705-2.319-.477-.488-1.319-.862-2.824-1.025-1.487-.161-2.192.138-2.533.529-.269.307-.437.808-.438 1.578v.021c0 .265.021.562.063.893Zm-1.626 0c.042-.331.063-.628.063-.894v-.02c-.001-.77-.169-1.271-.438-1.578-.341-.391-1.046-.69-2.533-.529-1.505.163-2.347.537-2.824 1.025-.462.472-.705 1.179-.705 2.319 0 1.211.175 1.926.558 2.361.365.414 1.084.751 2.657.751 1.21 0 1.902-.394 2.344-.938.475-.584.742-1.44.878-2.497Z"/></symbol>
+    <symbol id="logo-gemini" viewBox="0 0 24 24"><path fill="currentColor" d="M11.04 19.32Q12 21.51 12 24q0-2.49.93-4.68.96-2.19 2.58-3.81t3.81-2.55Q21.51 12 24 12q-2.49 0-4.68-.93a12.3 12.3 0 0 1-3.81-2.58 12.3 12.3 0 0 1-2.58-3.81Q12 2.49 12 0q0 2.49-.96 4.68-.93 2.19-2.55 3.81a12.3 12.3 0 0 1-3.81 2.58Q2.49 12 0 12q2.49 0 4.68.96 2.19.93 3.81 2.55t2.55 3.81"/></symbol>
+    <symbol id="logo-opencode" viewBox="0 0 24 24" fill-rule="evenodd"><path fill="currentColor" d="M16 6H8v12h8V6zm4 16H4V2h16v20z"/></symbol>
+    <symbol id="logo-zai" viewBox="0 0 24 24" fill-rule="evenodd"><path fill="currentColor" d="M12.105 2L9.927 4.953H.653L2.83 2h9.276zM23.254 19.048L21.078 22h-9.242l2.174-2.952h9.244zM24 2L9.264 22H0L14.736 2H24z"/></symbol>
+    <symbol id="logo-kimi" viewBox="0 0 24 24" fill-rule="evenodd"><path fill="currentColor" d="M21.846 0a1.923 1.923 0 110 3.846H20.15a.226.226 0 01-.227-.226V1.923C19.923.861 20.784 0 21.846 0z"/><path fill="currentColor" d="M11.065 11.199l7.257-7.2c.137-.136.06-.41-.116-.41H14.3a.164.164 0 00-.117.051l-7.82 7.756c-.122.12-.302.013-.302-.179V3.82c0-.127-.083-.23-.185-.23H3.186c-.103 0-.186.103-.186.23V19.77c0 .128.083.23.186.23h2.69c.103 0 .186-.102.186-.23v-3.25c0-.069.025-.135.069-.178l2.424-2.406a.158.158 0 01.205-.023l6.484 4.772a7.677 7.677 0 003.453 1.283c.108.012.2-.095.2-.23v-3.06c0-.117-.07-.212-.164-.227a5.028 5.028 0 01-2.027-.807l-5.613-4.064c-.117-.078-.132-.279-.028-.381z"/></symbol>
+    <symbol id="logo-minimax" viewBox="0 0 24 24"><path fill="currentColor" d="M11.43 3.92a.86.86 0 1 0-1.718 0v14.236a1.999 1.999 0 0 1-3.997 0V9.022a.86.86 0 1 0-1.718 0v3.87a1.999 1.999 0 0 1-3.997 0V11.49a.57.57 0 0 1 1.139 0v1.404a.86.86 0 0 0 1.719 0V9.022a1.999 1.999 0 0 1 3.997 0v9.134a.86.86 0 0 0 1.719 0V3.92a1.998 1.998 0 1 1 3.996 0v11.788a.57.57 0 1 1-1.139 0zm10.572 3.105a2 2 0 0 0-1.999 1.997v7.63a.86.86 0 0 1-1.718 0V3.923a1.999 1.999 0 0 0-3.997 0v16.16a.86.86 0 0 1-1.719 0V18.08a.57.57 0 1 0-1.138 0v2a1.998 1.998 0 0 0 3.996 0V3.92a.86.86 0 0 1 1.719 0v12.73a1.999 1.999 0 0 0 3.996 0V9.023a.86.86 0 1 1 1.72 0v6.686a.57.57 0 0 0 1.138 0V9.022a2 2 0 0 0-1.998-1.997"/></symbol>
+    <symbol id="logo-commandcode" viewBox="0 0 24 24" fill-rule="evenodd"><path fill="currentColor" clip-rule="evenodd" d="M19.334 0a4.67 4.67 0 0 0-4.666 4.668v2H9.334v-2A4.67 4.67 0 0 0 4.668 0 4.67 4.67 0 0 0 0 4.668a4.67 4.67 0 0 0 4.668 4.665h2v5.334h-2A4.67 4.67 0 0 0 0 19.334 4.67 4.67 0 0 0 4.668 24a4.67 4.67 0 0 0 4.666-4.666v-2h5.334v2A4.67 4.67 0 0 0 19.334 24 4.67 4.67 0 0 0 24 19.334a4.67 4.67 0 0 0-4.666-4.667h-2V9.333h2A4.67 4.67 0 0 0 24 4.668 4.673 4.673 0 0 0 19.334 0m-2 6.666v-2c0-1.107.893-2 2-2s2 .893 2 2-.893 2-2 2zm-12.668 0c-1.107 0-2-.893-2-2s.893-2 2-2 2 .893 2 2v2zm4.666 8V9.334h5.334v5.334zm10.002 6.667c-1.107 0-2-.893-2-2v-2h2c1.107 0 2 .892 2 2 0 1.107-.893 2-2 2m-14.668 0c-1.107 0-2-.893-2-2 0-1.108.893-2 2-2h2v2c0 1.107-.893 2-2 2"/></symbol>
+    <symbol id="logo-deepseek" viewBox="0 0 24 24" fill-rule="evenodd"><path fill="currentColor" d="M23.748 4.482c-.254-.124-.364.113-.512.234-.051.039-.094.09-.137.136-.372.397-.806.657-1.373.626-.829-.046-1.537.214-2.163.848-.133-.782-.575-1.248-1.247-1.548-.352-.156-.708-.311-.955-.65-.172-.241-.219-.51-.305-.774-.055-.16-.11-.323-.293-.35-.2-.031-.278.136-.356.276-.313.572-.434 1.202-.422 1.84.027 1.436.633 2.58 1.838 3.393.137.093.172.187.129.323-.082.28-.18.552-.266.833-.055.179-.137.217-.329.14a5.526 5.526 0 01-1.736-1.18c-.857-.828-1.631-1.742-2.597-2.458a11.365 11.365 0 00-.689-.471c-.985-.957.13-1.743.388-1.836.27-.098.093-.432-.779-.428-.872.004-1.67.295-2.687.684a3.055 3.055 0 01-.465.137 9.597 9.597 0 00-2.883-.102c-1.885.21-3.39 1.102-4.497 2.623C.082 8.606-.231 10.684.152 12.85c.403 2.284 1.569 4.175 3.36 5.653 1.858 1.533 3.997 2.284 6.438 2.14 1.482-.085 3.133-.284 4.994-1.86.47.234.962.327 1.78.397.63.059 1.236-.03 1.705-.128.735-.156.684-.837.419-.961-2.155-1.004-1.682-.595-2.113-.926 1.096-1.296 2.746-2.642 3.392-7.003.05-.347.007-.565 0-.845-.004-.17.035-.237.23-.256a4.173 4.173 0 001.545-.475c1.396-.763 1.96-2.015 2.093-3.517.02-.23-.004-.467-.247-.588zM11.581 18c-2.089-1.642-3.102-2.183-3.52-2.16-.392.024-.321.471-.235.763.09.288.207.486.371.739.114.167.192.416-.113.603-.673.416-1.842-.14-1.897-.167-1.361-.802-2.5-1.86-3.301-3.307-.774-1.393-1.224-2.887-1.298-4.482-.02-.386.093-.522.477-.592a4.696 4.696 0 011.529-.039c2.132.312 3.946 1.265 5.468 2.774.868.86 1.525 1.887 2.202 2.891.72 1.066 1.494 2.082 2.48 2.914.348.292.625.514.891.677-.802.09-2.14.11-3.054-.614zm1-6.44a.306.306 0 01.415-.287.302.302 0 01.2.288.306.306 0 01-.31.307.303.303 0 01-.304-.308zm3.11 1.596c-.2.081-.399.151-.59.16a1.245 1.245 0 01-.798-.254c-.274-.23-.47-.358-.552-.758a1.73 1.73 0 01.016-.588c.07-.327-.008-.537-.239-.727-.187-.156-.426-.199-.688-.199a.559.559 0 01-.254-.078c-.11-.054-.2-.19-.114-.358.028-.054.16-.186.192-.21.356-.202.767-.136 1.146.016.352.144.618.408 1.001.782.391.451.462.576.685.914.176.265.336.537.445.848.067.195-.019.354-.25.452z"/></symbol>
     <symbol id="i-github" viewBox="0 0 24 24"><path fill="currentColor" d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></symbol>
   </svg>
 
@@ -50,14 +57,15 @@
   <header class="wrap nav">
     <a class="brand" href="index.html" aria-label="Quota home"><svg class="mark" aria-hidden="true"><use href="#i-mark"/></svg>Quota</a>
     <nav class="links" aria-label="Main">
+      <a href="#how">How it works</a>
+      <a href="#tools">Tools</a>
       <a href="#features">Features</a>
-      <a href="#cli">CLI</a>
       <a href="privacy.html">Privacy</a>
       <a href="download.html">Download</a>
     </nav>
     <div class="nav-end">
-      <a class="btn btn-line btn-sm star" href="https://github.com/Abiram08/quota"><svg aria-hidden="true"><use href="#i-github"/></svg>Star</a>
-      <a class="btn btn-white btn-sm" href="https://github.com/Abiram08/quota/releases/latest/download/quota-windows-x64.zip">Get Quota</a>
+      <a class="btn btn-line btn-sm star" href="https://github.com/Abiram08/quota"><svg aria-hidden="true"><use href="#i-github"/></svg>Star<span class="count" data-stars hidden></span></a>
+      <a class="btn btn-white btn-sm" href="https://github.com/Abiram08/quota/releases/latest/download/quota-setup-x64.exe">Get Quota</a>
     </div>
   </header>
 
@@ -67,115 +75,162 @@
       <div class="hero-copy">
         <p class="eyebrow"><span class="tag">Beta</span>Windows 10 and 11</p>
         <h1 id="hero-title">Your AI limits, in the taskbar.</h1>
-        <p class="sub">See how much of Claude Code, Codex and OpenRouter you have left, and when it resets. Before it stops you mid-task.</p>
+        <p class="sub">See how much of Claude Code, Codex, Copilot, Grok and 9 more AI tools you have left, and when each limit resets. Before it stops you mid-task.</p>
         <div class="cta">
-          <a class="btn btn-white" href="https://github.com/Abiram08/quota/releases/latest/download/quota-windows-x64.zip">
+          <a class="btn btn-white" href="https://github.com/Abiram08/quota/releases/latest/download/quota-setup-x64.exe">
             <svg aria-hidden="true"><use href="#i-win"/></svg>Download for Windows
           </a>
           <div class="cmd">
-            <span class="p" aria-hidden="true">&gt;</span><code>quota-windows-x64.zip</code>
-            <button class="copy" type="button" data-copy="https://github.com/Abiram08/quota/releases/latest/download/quota-windows-x64.zip" aria-label="Copy the download link">
+            <span class="p" aria-hidden="true">&gt;</span><code>quota-setup-x64.exe</code>
+            <button class="copy" type="button" data-copy="https://github.com/Abiram08/quota/releases/latest/download/quota-setup-x64.exe" aria-label="Copy the download link">
               <svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg>
               <svg class="ok" aria-hidden="true"><use href="#i-check"/></svg>
             </button>
           </div>
         </div>
-        <p class="meta">Free and open source · Windows 10 and 11 · No account</p>
+        <p class="meta">Free and open source · Windows 10 and 11 · No account<span data-downloads hidden></span></p>
       </div>
-      <div class="hero-app" role="img" aria-label="The Quota popup. Claude has 91% left and resets in 3 hours 45 minutes. Codex has 62% left and resets in 2 hours 10 minutes. OpenRouter has 88% left and resets in 18 hours 25 minutes.">
-        <div class="popup" aria-hidden="true">
-          <div class="popup-head"><span class="l">Providers</span><span class="add">Add account <svg><use href="#i-plus"/></svg></span></div>
+      <div class="hero-app">
+        <div class="popup" role="group" aria-label="Example of the Quota popup">
+          <div class="popup-head"><span class="l">Providers</span><span class="add" aria-hidden="true">Add account <svg><use href="#i-plus"/></svg></span></div>
           <div class="ucard">
-            <div class="prow">
-              <svg class="logo logo-claude"><use href="#logo-claude"/></svg>
-              <div><div class="name">Claude</div><div class="meter"><div class="bar"><i style="width:9%"></i></div><span class="time">3h 45m</span></div></div>
-              <svg class="chev"><use href="#i-chev"/></svg>
-            </div>
-            <div class="prow">
-              <svg class="logo logo-codex"><use href="#logo-openai"/></svg>
-              <div><div class="name">Codex</div><div class="meter"><div class="bar"><i style="width:38%;--d:60ms"></i></div><span class="time">2h 10m</span></div></div>
-              <svg class="chev"><use href="#i-chev"/></svg>
-            </div>
-            <div class="prow">
-              <svg class="logo logo-openrouter"><use href="#logo-openrouter"/></svg>
-              <div><div class="name">OpenRouter</div><div class="meter"><div class="bar"><i style="width:12%;--d:100ms"></i></div><span class="time">18h 25m</span></div></div>
-              <svg class="chev"><use href="#i-chev"/></svg>
+          <p class="pgrp hot">Running out</p>
+          <button class="prow" type="button" aria-expanded="false" aria-controls="hero-codex">
+            <svg class="logo logo-codex" aria-hidden="true"><use href="#logo-openai"/></svg>
+            <span class="body"><span class="name">ChatGPT <span class="chip">Plus</span></span><span class="det">Weekly · resets in 4d 2h</span><span class="bar"><i class="low" style="width:24%"></i></span></span>
+            <span class="fig low">24%<small>left</small></span>
+            <svg class="chev" aria-hidden="true"><use href="#i-chev"/></svg>
+          </button>
+          <div class="pmore" id="hero-codex">
+            <div class="detail">
+              <div class="lim"><span class="n">Session</span><span class="r">Resets in 2h 10m</span><div class="lbar"><div class="bar"><i style="width:62%"></i></div><b>62% left</b></div></div>
+              <div class="lim"><span class="n">Weekly</span><span class="r">Resets in 4d 2h</span><div class="lbar"><div class="bar"><i class="low" style="width:24%"></i></div><b class="low">24% left</b></div></div>
             </div>
           </div>
-          <div class="popup-foot"><span>Updated just now</span><span class="tools"><svg><use href="#i-refresh"/></svg><svg><use href="#i-copy"/></svg><svg><use href="#i-dots"/></svg></span></div>
+          <p class="pgrp">On track</p>
+          <button class="prow" type="button" aria-expanded="false" aria-controls="hero-claude">
+            <svg class="logo logo-claude" aria-hidden="true"><use href="#logo-claude"/></svg>
+            <span class="body"><span class="name">Claude <span class="chip">Pro</span></span><span class="det">Session · resets in 3h 45m</span><span class="bar"><i style="width:91%;--d:60ms"></i></span></span>
+            <span class="fig">91%<small>left</small></span>
+            <svg class="chev" aria-hidden="true"><use href="#i-chev"/></svg>
+          </button>
+          <div class="pmore" id="hero-claude">
+            <div class="detail">
+              <div class="lim"><span class="n">Session</span><span class="r">Resets in 3h 45m</span><div class="lbar"><div class="bar"><i style="width:91%"></i></div><b>91% left</b></div></div>
+              <div class="lim"><span class="n">Weekly</span><span class="r">Resets in 6d 13h</span><div class="lbar"><div class="bar"><i style="width:98%"></i></div><b>98% left</b></div></div>
+            </div>
+          </div>
+          <button class="prow" type="button" aria-expanded="false" aria-controls="hero-openrouter">
+            <svg class="logo logo-openrouter" aria-hidden="true"><use href="#logo-openrouter"/></svg>
+            <span class="body"><span class="name">OpenRouter</span><span class="det">Credits</span><span class="bar"><i style="width:75%;--d:100ms"></i></span></span>
+            <span class="fig">$15.00<small>left</small></span>
+            <svg class="chev" aria-hidden="true"><use href="#i-chev"/></svg>
+          </button>
+          <div class="pmore" id="hero-openrouter">
+            <div class="detail">
+              <div class="lim"><span class="n">Credits</span><span class="r">No reset date</span><div class="lbar"><div class="bar"><i style="width:75%"></i></div><b>$15.00 left</b></div></div>
+            </div>
+          </div>
+          </div>
+          <div class="popup-foot"><span>Updated 2m ago · next in 3m</span><span class="tools" aria-hidden="true">Refresh<svg><use href="#i-dots"/></svg></span></div>
         </div>
       </div>
     </section>
 
-    <section class="works" aria-label="Supported tools">
-      <p class="wrap">Reads the limits of the tools you already use</p>
-      <div class="marquee">
-        <div class="track">
-          <ul>
-            <li><svg aria-hidden="true"><use href="#logo-claude"/></svg>Claude Code</li>
-            <li><svg aria-hidden="true"><use href="#logo-openai"/></svg>Codex</li>
-            <li><svg aria-hidden="true"><use href="#logo-cursor"/></svg>Cursor</li>
-            <li><svg aria-hidden="true"><use href="#logo-copilot"/></svg>GitHub Copilot</li>
-            <li><svg aria-hidden="true"><use href="#logo-openrouter"/></svg>OpenRouter</li>
-          </ul>
-          <ul aria-hidden="true">
-            <li><svg aria-hidden="true"><use href="#logo-claude"/></svg>Claude Code</li>
-            <li><svg aria-hidden="true"><use href="#logo-openai"/></svg>Codex</li>
-            <li><svg aria-hidden="true"><use href="#logo-cursor"/></svg>Cursor</li>
-            <li><svg aria-hidden="true"><use href="#logo-copilot"/></svg>GitHub Copilot</li>
-            <li><svg aria-hidden="true"><use href="#logo-openrouter"/></svg>OpenRouter</li>
-          </ul>
-        </div>
+    <section class="wrap section" id="how" aria-labelledby="how-title">
+      <div class="center">
+        <span class="kicker">How it works</span>
+        <h2 class="h2" id="how-title">Set up in a minute.</h2>
       </div>
+      <ol class="steps">
+        <li>
+          <span class="n">1</span>
+          <h3>Install</h3>
+          <p>Run <code>quota-setup-x64.exe</code>. It installs for your user, with no admin prompt, and opens next to the clock.</p>
+        </li>
+        <li>
+          <span class="n">2</span>
+          <h3>Connect what you use</h3>
+          <p>Choose <b>Connect</b> on each tool in Add account. Quota reads a sign-in only after you do, and offers the tool's own login if you are signed out.</p>
+        </li>
+        <li>
+          <span class="n">3</span>
+          <h3>Glance at the tray</h3>
+          <p>The Quota mark sits by the clock and turns red when a limit is almost gone. Hover for a summary, click for every limit and its reset.</p>
+        </li>
+      </ol>
+    </section>
+
+    <section class="wrap section tools-sec" id="tools" aria-labelledby="tools-title">
+      <div class="center">
+        <span class="kicker">13 tools</span>
+        <h2 class="h2" id="tools-title">The tools you already use.</h2>
+        <p class="lede">Subscriptions read the sign-in their own app keeps. API accounts read the key you already set. Beta means it follows the provider's docs and has not been checked against a real account yet.</p>
+      </div>
+      <ul class="toolgrid">
+        <li><svg aria-hidden="true"><use href="#logo-claude"/></svg><span>Claude Code<small>Its sign-in</small></span></li>
+        <li><svg aria-hidden="true"><use href="#logo-openai"/></svg><span>Codex / ChatGPT<small>Its sign-in</small></span></li>
+        <li><svg aria-hidden="true"><use href="#logo-copilot"/></svg><span>GitHub Copilot<small>Its sign-in</small></span><b>Beta</b></li>
+        <li><svg aria-hidden="true"><use href="#logo-grok"/></svg><span>Grok<small>Its sign-in</small></span></li>
+        <li><svg aria-hidden="true"><use href="#logo-openrouter"/></svg><span>OpenRouter<small>API key</small></span></li>
+        <li><svg aria-hidden="true"><use href="#logo-gemini"/></svg><span>Gemini CLI<small>Its sign-in</small></span><b>Beta</b></li>
+        <li><svg aria-hidden="true"><use href="#logo-opencode"/></svg><span>OpenCode Go<small>API key or sign-in</small></span><b>Beta</b></li>
+        <li><svg aria-hidden="true"><use href="#logo-zai"/></svg><span>Z.AI<small>API key</small></span><b>Beta</b></li>
+        <li><svg aria-hidden="true"><use href="#logo-kimi"/></svg><span>Kimi Code<small>API key</small></span><b>Beta</b></li>
+        <li><svg aria-hidden="true"><use href="#logo-minimax"/></svg><span>MiniMax<small>API key</small></span><b>Beta</b></li>
+        <li><svg aria-hidden="true"><use href="#logo-commandcode"/></svg><span>Command Code<small>API key or sign-in</small></span><b>Beta</b></li>
+        <li><svg aria-hidden="true"><use href="#logo-deepseek"/></svg><span>DeepSeek<small>API key</small></span><b>Beta</b></li>
+        <li><svg aria-hidden="true"><use href="#logo-kimi"/></svg><span>Kimi API<small>API key</small></span><b>Beta</b></li>
+      </ul>
     </section>
 
     <section class="wrap section" id="features" aria-labelledby="features-title">
-      <div class="center" data-reveal>
+      <div class="center">
         <span class="kicker">Features</span>
         <h2 class="h2" id="features-title">Every limit, at a glance.</h2>
-        <p class="lede">One ring in the taskbar for the limit that matters most. One click for the rest.</p>
+        <p class="lede">A quiet mark in the taskbar that turns red when it matters. One click for every limit.</p>
       </div>
 
       <div class="features">
-        <article class="feature" data-reveal>
+        <article class="feature">
           <h3>Every limit in one place</h3>
-          <p>Session and weekly limits for each tool, what is used, and a countdown to each reset.</p>
+          <p>Every limit each tool reports, what is left, and a countdown to each reset. Click a limit to copy its reset time.</p>
           <div class="art">
-            <div class="limits" role="img" aria-label="Claude: Session (5 hours) 9% used, resets in 3 hours 45 minutes; Weekly 2% used, resets in 6 days 13 hours. Codex: Session (5 hours) 38% used, resets in 2 hours 10 minutes; Weekly 61% used, out in 1 day 6 hours at this rate.">
+            <div class="limits" role="img" aria-label="Claude Code: Session 91% left, resets in 3 hours 45 minutes; Weekly 98% left, resets in 6 days 13 hours. ChatGPT: Session 62% left, resets in 2 hours 10 minutes; Weekly 24% left, resets in 4 days 2 hours.">
               <div class="grp" aria-hidden="true">
-                <div class="who"><svg class="logo-claude"><use href="#logo-claude"/></svg>Claude</div>
-                <div class="lim"><span class="n">Session (5h)</span><span class="r">Resets in 3h 45m</span><div class="lbar"><div class="bar"><i style="width:9%"></i></div><b>9% used</b></div></div>
-                <div class="lim"><span class="n">Weekly</span><span class="r">Resets in 6d 13h</span><div class="lbar"><div class="bar"><i style="width:2%"></i></div><b>2% used</b></div></div>
+                <div class="who"><svg class="logo-claude"><use href="#logo-claude"/></svg>Claude Code</div>
+                <div class="lim"><span class="n">Session</span><span class="r">Resets in 3h 45m</span><div class="lbar"><div class="bar"><i style="width:91%"></i></div><b>91% left</b></div></div>
+                <div class="lim"><span class="n">Weekly</span><span class="r">Resets in 6d 13h</span><div class="lbar"><div class="bar"><i style="width:98%"></i></div><b>98% left</b></div></div>
               </div>
               <div class="grp" aria-hidden="true">
-                <div class="who"><svg class="logo-codex"><use href="#logo-openai"/></svg>Codex</div>
-                <div class="lim"><span class="n">Session (5h)</span><span class="r">Resets in 2h 10m</span><div class="lbar"><div class="bar"><i style="width:38%"></i></div><b>38% used</b></div></div>
-                <div class="lim"><span class="n">Weekly</span><span class="r low">Out in 1d 6h</span><div class="lbar"><div class="bar"><i class="low" style="width:61%"></i></div><b class="low">61% used</b></div></div>
+                <div class="who"><svg class="logo-codex"><use href="#logo-openai"/></svg>ChatGPT</div>
+                <div class="lim"><span class="n">Session</span><span class="r">Resets in 2h 10m</span><div class="lbar"><div class="bar"><i style="width:62%"></i></div><b>62% left</b></div></div>
+                <div class="lim"><span class="n">Weekly</span><span class="r">Resets in 4d 2h</span><div class="lbar"><div class="bar"><i class="low" style="width:24%"></i></div><b class="low">24% left</b></div></div>
               </div>
             </div>
           </div>
         </article>
-        <article class="feature" data-reveal style="--d:70ms">
+        <article class="feature">
           <h3>Warned before you run out</h3>
-          <p>A Windows notification at 30% and 10% left, and when your pace would run out early.</p>
+          <p>A Windows notification when a session limit falls to 20% left or a weekly or monthly limit to 10%, and when your pace would use one up before it resets.</p>
           <div class="art">
-            <div class="toasts" role="img" aria-label="Two Windows notifications from Quota. Claude Weekly: on pace to run out; 41% left, runs out in 2 days 4 hours at this rate. Claude Session (5 hours): 28% left; resets in 1 hour 12 minutes.">
+            <div class="toasts" role="img" aria-label="Two Windows notifications from Quota. Claude Code, Weekly: on pace to run out; 41% left, runs out in 2 days 4 hours at this rate, resets in 5 days 6 hours. Claude Code, Session: 18% left; resets in 1 hour 12 minutes.">
               <div class="toast" aria-hidden="true">
                 <div class="app"><span class="ring" style="--left:41%;--tone:var(--app-low)"></span>Quota<svg class="x"><use href="#i-x"/></svg></div>
-                <p class="t">Claude · Weekly: on pace to run out</p>
+                <p class="t">Claude Code · Weekly: on pace to run out</p>
                 <p class="b">41% left; runs out in 2d 4h at this rate, resets in 5d 6h.</p>
               </div>
               <div class="toast" aria-hidden="true">
-                <div class="app"><span class="ring" style="--left:28%;--tone:var(--app-low)"></span>Quota<svg class="x"><use href="#i-x"/></svg></div>
-                <p class="t">Claude · Session (5h): 28% left</p>
+                <div class="app"><span class="ring" style="--left:18%;--tone:var(--app-low)"></span>Quota<svg class="x"><use href="#i-x"/></svg></div>
+                <p class="t">Claude Code · Session: 18% left</p>
                 <p class="b">Resets in 1h 12m.</p>
               </div>
             </div>
           </div>
         </article>
-        <article class="feature" data-reveal>
+        <article class="feature">
           <h3>Knows your pace</h3>
-          <p>Quota projects your recent usage forward, so you know if a limit will last until it resets.</p>
+          <p>Quota projects your usage so far in each window forward, and warns you if a limit will run out before it resets.</p>
           <div class="art">
             <div>
               <svg class="pace" viewBox="0 0 420 200" role="img" aria-label="Chart of a weekly limit. 59% is used so far. At the current rate it runs out in 2 days 4 hours, before it resets in 5 days 6 hours.">
@@ -197,86 +252,36 @@
                 <circle class="dot" cx="126" cy="81.5" r="5"/>
                 <circle class="pin" cx="240" cy="20" r="5"/>
                 <text class="lab dim" x="126" y="190" text-anchor="middle">Now</text>
-                <text class="lab" x="240" y="44" text-anchor="middle">Out in 2d 4h</text>
+                <text class="lab" x="240" y="44" text-anchor="middle">Runs out in 2d 4h</text>
                 <text class="lab dim" x="394" y="190" text-anchor="end">Resets in 5d 6h</text>
               </svg>
-              <p class="pace-note">Claude Weekly: 41% left, <b>out in 2d 4h</b> at this rate.</p>
+              <p class="pace-note">Claude Code, Weekly: 41% left, <b>runs out in 2d 4h</b> at this rate.</p>
             </div>
           </div>
         </article>
-        <article class="feature" data-reveal style="--d:70ms">
+        <article class="feature">
           <h3>Lives in your taskbar</h3>
-          <p>The ring shows what is left of your most urgent limit, and changes colour as it runs low.</p>
+          <p>The Quota mark stays out of the way until a limit is almost gone, then turns red. Hover it for your three tightest limits.</p>
           <div class="art">
             <div class="rings">
-              <figure><span class="tile"><span class="ring ok" style="--left:74%" aria-hidden="true"></span></span><figcaption><b>74% left</b>Plenty</figcaption></figure>
-              <figure><span class="tile"><span class="ring low" style="--left:28%" aria-hidden="true"></span></span><figcaption><b>28% left</b>Getting low</figcaption></figure>
-              <figure><span class="tile"><span class="ring hot" style="--left:6%" aria-hidden="true"></span></span><figcaption><b>6% left</b>Almost out</figcaption></figure>
+              <figure><span class="tile"><svg class="tmark" aria-hidden="true"><use href="#i-mark"/></svg></span><figcaption><b>All good</b>More than 10% left</figcaption></figure>
+              <figure><span class="tile"><svg class="tmark hot" aria-hidden="true"><use href="#i-mark"/></svg></span><figcaption><b>Almost gone</b>10% left or less</figcaption></figure>
+              <figure><span class="tile light"><svg class="tmark ink" aria-hidden="true"><use href="#i-mark"/></svg></span><figcaption><b>Light taskbar</b>Drawn dark to stay visible</figcaption></figure>
             </div>
           </div>
         </article>
-      </div>
-    </section>
-
-    <section class="wrap section" id="cli" aria-labelledby="cli-title">
-      <div class="cli">
-        <div data-reveal>
-          <span class="kicker">For the terminal</span>
-          <h2 class="h2" id="cli-title">The same limits, in your terminal.</h2>
-          <p class="lede">The <code>quota</code> command reads the same data as the tray. Put it in your prompt, script it, or let your agent ask.</p>
-          <ul class="cmds">
-            <li><code>quota</code><span>Every limit as a table</span></li>
-            <li><code>quota status</code><span>One line for your prompt</span></li>
-            <li><code>--json</code><span>One JSON document, for scripts</span></li>
-            <li><code>quota mcp</code><span>An MCP server for Claude Code and other agents</span></li>
-          </ul>
-        </div>
-
-        <div class="term" data-reveal style="--d:80ms">
-          <div class="term-bar">
-            <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
-            <div role="tablist" aria-label="Example commands">
-              <button class="tab" role="tab" id="t-table" aria-selected="true" aria-controls="p-table">quota</button>
-              <button class="tab" role="tab" id="t-status" aria-selected="false" aria-controls="p-status" tabindex="-1">quota status</button>
-              <button class="tab" role="tab" id="t-json" aria-selected="false" aria-controls="p-json" tabindex="-1">--json</button>
-            </div>
-          </div>
-          <div class="term-body">
-<pre role="tabpanel" id="p-table" aria-labelledby="t-table" tabindex="0"><code><span class="p">PS&gt; </span>quota
-<span class="d">Provider    Limit          Left             Resets      Status</span>
-claude      Session (5h)   <span class="g">█████████</span><span class="d">░</span>  91%  in 3h 45m   24%/h
-claude      Weekly         <span class="g">██████████</span>  98%  in 6d 13h   15%/day
-codex       Session (5h)   <span class="g">██████</span><span class="d">░░░░</span>  62%  in 2h 10m   28%/h
-codex       Weekly         <span class="o">████</span><span class="d">░░░░░░</span>  39%  in 4d 2h    <span class="o">Out in 1d 6h</span>
-openrouter  Free models    <span class="g">█████████</span><span class="d">░</span>  88%  in 18h 25m  4.8%/h</code></pre>
-<pre role="tabpanel" id="p-status" aria-labelledby="t-status" tabindex="0" hidden><code><span class="p">PS&gt; </span>quota status
-<span class="o">Codex Weekly: 39% left, out in 1d 6h</span>
-
-<span class="d"># Add Quota to Claude Code as an MCP server</span>
-<span class="p">PS&gt; </span>claude mcp add quota -- quota mcp</code></pre>
-<pre role="tabpanel" id="p-json" aria-labelledby="t-json" tabindex="0" hidden><code><span class="p">PS&gt; </span>quota status --json
-{
-  <span class="k">"schema"</span>: <span class="s">"quota.status.v1"</span>,
-  <span class="k">"line"</span>: <span class="s">"Codex Weekly: 39% left, out in 1d 6h"</span>,
-  <span class="k">"level"</span>: <span class="s">"low"</span>,
-  <span class="k">"provider"</span>: <span class="s">"codex"</span>,
-  <span class="k">"limit"</span>: <span class="s">"Weekly"</span>,
-  <span class="k">"updatedAt"</span>: <span class="s">"2026-11-28T14:32:05Z"</span>
-}</code></pre>
-          </div>
-        </div>
       </div>
     </section>
 
     <section class="wrap section" aria-labelledby="priv-title">
       <div class="priv">
-        <div data-reveal>
+        <div>
           <span class="kicker">Privacy</span>
           <h2 class="h2" id="priv-title">Local. Nothing leaves your PC.</h2>
           <p class="lede">Quota reads the sign-ins your tools already keep, and asks each provider for your usage. That is all it does.</p>
           <a class="text-link" href="privacy.html"><span>Read exactly what it reads</span><svg aria-hidden="true"><use href="#i-arrow"/></svg></a>
         </div>
-        <ul class="facts" data-reveal style="--d:80ms">
+        <ul class="facts">
           <li class="fact">
             <svg aria-hidden="true"><use href="#i-lock"/></svg>
             <h3>Reads your existing sign-ins</h3>
@@ -297,16 +302,16 @@ openrouter  Free models    <span class="g">█████████</span><sp
     </section>
 
     <section class="wrap final" id="download" aria-labelledby="final-title">
-      <div data-reveal>
+      <div>
         <h2 id="final-title">Know before you hit the limit.</h2>
         <p>Free and open source, for Windows 10 and 11.</p>
         <div class="cta">
-          <a class="btn btn-white" href="https://github.com/Abiram08/quota/releases/latest/download/quota-windows-x64.zip">
+          <a class="btn btn-white" href="https://github.com/Abiram08/quota/releases/latest/download/quota-setup-x64.exe">
             <svg aria-hidden="true"><use href="#i-down"/></svg>Download for Windows
           </a>
           <div class="cmd">
-            <span class="p" aria-hidden="true">&gt;</span><code>quota-windows-x64.zip</code>
-            <button class="copy" type="button" data-copy="https://github.com/Abiram08/quota/releases/latest/download/quota-windows-x64.zip" aria-label="Copy the download link">
+            <span class="p" aria-hidden="true">&gt;</span><code>quota-setup-x64.exe</code>
+            <button class="copy" type="button" data-copy="https://github.com/Abiram08/quota/releases/latest/download/quota-setup-x64.exe" aria-label="Copy the download link">
               <svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg>
               <svg class="ok" aria-hidden="true"><use href="#i-check"/></svg>
             </button>
@@ -328,8 +333,9 @@ openrouter  Free models    <span class="g">█████████</span><sp
         <h4>Product</h4>
         <ul>
           <li><a href="download.html">Download</a></li>
+          <li><a href="#how">How it works</a></li>
+          <li><a href="#tools">Supported tools</a></li>
           <li><a href="#features">Features</a></li>
-          <li><a href="#cli">Command line</a></li>
           <li><a href="privacy.html">Privacy</a></li>
         </ul>
       </nav>
@@ -346,7 +352,7 @@ openrouter  Free models    <span class="g">█████████</span><sp
     <div class="foot-base">
       <div>
         <p>© 2026 Quota. The popup layout is based on <a href="https://github.com/robinebers/openusage">OpenUsage</a> by Robin Ebers.</p>
-        <p>Not affiliated with Anthropic, OpenAI, Cursor, GitHub or OpenRouter.</p>
+        <p>Not affiliated with any of the providers shown. Their names and logos are trademarks of their owners.</p>
       </div>
     </div>
   </footer>

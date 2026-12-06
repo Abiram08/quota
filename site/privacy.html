@@ -15,7 +15,7 @@
 </head>
 <body>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
-    <symbol id="i-mark" viewBox="0 0 32 32"><circle cx="16" cy="16" r="11" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-width="5"/><path d="M16 5a11 11 0 1 1-11 11" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/></symbol>
+    <symbol id="i-mark" viewBox="0 0 32 32"><circle cx="16" cy="16" r="11" fill="none" stroke="currentColor" stroke-opacity=".35" stroke-width="5"/><path d="M23.778 8.222A11 11 0 1 1 8.222 8.222" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/></symbol>
     <symbol id="i-win" viewBox="0 0 24 24"><path fill="currentColor" d="M3 5.5 10.5 4.5v7H3zM11.5 4.4 21 3v8.5h-9.5zM3 12.5h7.5v7L3 18.5zM11.5 12.5H21V21l-9.5-1.4z"/></symbol>
     <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v12m-5-5 5 5 5-5M5 20h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-copy" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="13" height="13" x="8" y="8" rx="2.5"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></g></symbol>
@@ -31,13 +31,12 @@
     <a class="brand" href="index.html" aria-label="Quota home"><svg class="mark" aria-hidden="true"><use href="#i-mark"/></svg>Quota</a>
     <nav class="links" aria-label="Main">
       <a href="index.html#features">Features</a>
-      <a href="index.html#cli">CLI</a>
       <a href="privacy.html" aria-current="page">Privacy</a>
       <a href="download.html">Download</a>
     </nav>
     <div class="nav-end">
-      <a class="btn btn-line btn-sm star" href="https://github.com/Abiram08/quota"><svg aria-hidden="true"><use href="#i-github"/></svg>Star</a>
-      <a class="btn btn-white btn-sm" href="https://github.com/Abiram08/quota/releases/latest/download/quota-windows-x64.zip">Get Quota</a>
+      <a class="btn btn-line btn-sm star" href="https://github.com/Abiram08/quota"><svg aria-hidden="true"><use href="#i-github"/></svg>Star<span class="count" data-stars hidden></span></a>
+      <a class="btn btn-white btn-sm" data-setup href="https://github.com/Abiram08/quota/releases/latest/download/quota-setup-x64.exe" download="quota-setup-x64.exe">Get Quota</a>
     </div>
   </header>
 
@@ -50,16 +49,20 @@
     <article class="wrap doc">
       <section aria-labelledby="reads">
         <h2 id="reads">What Quota reads</h2>
-        <p>The sign-in each tool already keeps on your PC. Quota opens these files read-only. It never refreshes, rewrites or deletes another tool's sign-in.</p>
+        <p>The sign-in each tool already keeps on your PC, and only for the tools you choose to connect. Until you choose Connect, Quota only checks that the file exists. Quota opens these files read-only. It never rewrites or deletes another tool's sign-in. It never refreshes a token.</p>
         <div class="table">
           <table>
             <thead><tr><th scope="col">Tool</th><th scope="col">Sign-in read from</th></tr></thead>
             <tbody>
               <tr><td>Claude Code</td><td><code>%USERPROFILE%\.claude\.credentials.json</code></td></tr>
               <tr><td>Codex / ChatGPT</td><td><code>%USERPROFILE%\.codex\auth.json</code></td></tr>
-              <tr><td>Cursor</td><td>Cursor's local state database, opened read-only</td></tr>
+              <tr><td>Grok</td><td><code>%USERPROFILE%\.grok\auth.json</code></td></tr>
               <tr><td>GitHub Copilot</td><td>Copilot's or OpenCode's sign-in files</td></tr>
               <tr><td>OpenRouter</td><td><code>OPENROUTER_API_KEY</code>, or OpenCode's sign-in</td></tr>
+                          <tr><td>Gemini CLI</td><td><code>%USERPROFILE%\.gemini\oauth_creds.json</code></td></tr>
+              <tr><td>OpenCode Go</td><td><code>OPENCODE_API_KEY</code>, or OpenCode's sign-in</td></tr>
+              <tr><td>Command Code</td><td><code>COMMAND_CODE_API_KEY</code>, or <code>%USERPROFILE%\.commandcode\auth.json</code></td></tr>
+              <tr><td>Z.AI, Kimi Code, MiniMax, DeepSeek, Kimi API</td><td>The API key you set in an environment variable (see the README)</td></tr>
             </tbody>
           </table>
         </div>
@@ -71,11 +74,19 @@
         <ul class="ticks">
           <li>Claude Code: <code>api.anthropic.com</code>, unless Claude Code has already cached your usage</li>
           <li>Codex / ChatGPT: <code>chatgpt.com</code></li>
-          <li>Cursor: <code>api2.cursor.sh</code></li>
           <li>GitHub Copilot: <code>api.github.com</code></li>
           <li>OpenRouter: <code>openrouter.ai</code></li>
+          <li>Grok: <code>cli-chat-proxy.grok.com</code></li>
+          <li>Gemini CLI: <code>cloudcode-pa.googleapis.com</code></li>
+          <li>OpenCode Go: <code>opencode.ai</code></li>
+          <li>Z.AI: <code>api.z.ai</code></li>
+          <li>Kimi Code: <code>api.kimi.com</code></li>
+          <li>MiniMax: <code>api.minimax.io</code></li>
+          <li>Command Code: <code>api.commandcode.ai</code></li>
+          <li>DeepSeek: <code>api.deepseek.com</code></li>
+          <li>Kimi API: <code>api.moonshot.ai</code></li>
         </ul>
-        <p>No telemetry, no analytics and no update checks. The commands that list limits, tokens and tools make no network requests at all.</p>
+        <p>No telemetry, no analytics and no update checks.</p>
       </section>
       <section aria-labelledby="stores">
         <h2 id="stores">What Quota stores</h2>
@@ -110,7 +121,6 @@
         <ul>
           <li><a href="download.html">Download</a></li>
           <li><a href="index.html#features">Features</a></li>
-          <li><a href="index.html#cli">Command line</a></li>
           <li><a href="privacy.html">Privacy</a></li>
         </ul>
       </nav>
@@ -127,7 +137,7 @@
     <div class="foot-base">
       <div>
         <p>© 2026 Quota. The popup layout is based on <a href="https://github.com/robinebers/openusage">OpenUsage</a> by Robin Ebers.</p>
-        <p>Not affiliated with Anthropic, OpenAI, Cursor, GitHub or OpenRouter.</p>
+        <p>Not affiliated with any provider named on this page.</p>
       </div>
     </div>
   </footer>

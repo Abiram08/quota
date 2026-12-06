@@ -1,0 +1,34 @@
+name: New provider
+description: Ask for, or help add, another AI tool
+labels: ["provider"]
+body:
+  - type: markdown
+    attributes:
+      value: "Quota only adds a provider when its Windows sign-in and usage source have been seen working. **Never paste a token or key.**"
+  - type: input
+    id: tool
+    attributes:
+      label: Tool name and website
+    validations:
+      required: true
+  - type: input
+    id: signin
+    attributes:
+      label: Where it keeps its sign-in on Windows
+      placeholder: '%USERPROFILE%\.tool\auth.json'
+  - type: input
+    id: endpoint
+    attributes:
+      label: Where its usage comes from
+      description: The address the tool itself calls, and how you know.
+  - type: textarea
+    id: shape
+    attributes:
+      label: A response with every secret and personal detail removed
+      render: json
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Can you help test it?
+      options:
+        - label: I use this tool on Windows and can try a build

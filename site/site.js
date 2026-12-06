@@ -1,4 +1,4 @@
-// Quota site: halftone wallpaper, scroll reveals, copy buttons, terminal tabs.
+// Quota site: halftone wallpaper, copy buttons, the hero popup, GitHub numbers.
 (() => {
 
   /* ---------- Halftone wallpaper ----------
@@ -112,17 +112,6 @@
     setTimeout(() => { measure(); redraw(); }, 1100);
   }
 
-  /* ---------- Scroll reveal: once, one entrance per container ---------- */
-
-  function reveals() {
-    const items = document.querySelectorAll("[data-reveal]");
-    if (!("IntersectionObserver" in window)) { items.forEach((el) => el.classList.add("in")); return; }
-    const io = new IntersectionObserver((entries) => {
-      for (const e of entries) if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); }
-    }, { rootMargin: "0px 0px -80px 0px", threshold: 0.12 });
-    items.forEach((el) => io.observe(el));
-  }
-
   /* ---------- Copy buttons ---------- */
 
   function copies() {
@@ -139,34 +128,42 @@
     });
   }
 
-  /* ---------- Terminal tabs (crossfade, no stagger: it's a tab) ---------- */
+  /* ---------- Hero popup: a row opens its limits, one at a time ---------- */
 
-  function tabs() {
-    document.querySelectorAll('[role="tablist"]').forEach((list) => {
-      const tabs = [...list.querySelectorAll('[role="tab"]')];
-      const select = (tab, focus) => {
-        for (const t of tabs) {
-          const on = t === tab;
-          t.setAttribute("aria-selected", on);
-          t.tabIndex = on ? 0 : -1;
-          document.getElementById(t.getAttribute("aria-controls")).hidden = !on;
-        }
-        if (focus) tab.focus();
-      };
-      tabs.forEach((t, i) => {
-        t.addEventListener("click", () => select(t));
-        t.addEventListener("keydown", (e) => {
-          const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
-          if (d) { e.preventDefault(); select(tabs[(i + d + tabs.length) % tabs.length], true); }
-          if (e.key === "Home") { e.preventDefault(); select(tabs[0], true); }
-          if (e.key === "End") { e.preventDefault(); select(tabs[tabs.length - 1], true); }
-        });
-      });
-    });
+  function heroRows() {
+    const rows = [...document.querySelectorAll(".hero-app button.prow")];
+    rows.forEach((row) => row.addEventListener("click", () => {
+      const open = row.getAttribute("aria-expanded") !== "true";
+      rows.forEach((r) => r.setAttribute("aria-expanded", String(r === row && open)));
+    }));
+  }
+
+  /* ---------- GitHub numbers: stars and installer downloads ----------
+     Read from GitHub's public API. Nothing shows until a real number
+     arrives; if the request fails or is rate limited, it stays hidden. */
+
+  const REPO = "https://api.github.com/repos/Abiram08/quota";
+
+  async function githubStats() {
+    const show = (selector, text) => document.querySelectorAll(selector).forEach((el) => { el.textContent = text; el.hidden = false; });
+    const get = async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(r.status); return r.json(); };
+    const short = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
+
+    get(REPO).then((repo) => {
+      if (Number.isInteger(repo.stargazers_count)) show("[data-stars]", short.format(repo.stargazers_count));
+    }).catch(() => {});
+
+    if (!document.querySelector("[data-downloads]")) return;
+    get(`${REPO}/releases?per_page=100`).then((releases) => {
+      // The installer and the portable zip; checksum files are not downloads of Quota.
+      const n = releases.flatMap((r) => r.assets).filter((a) => /\.(exe|zip)$/i.test(a.name))
+        .reduce((sum, a) => sum + a.download_count, 0);
+      if (n > 0) show("[data-downloads]", ` · ${short.format(n)} download${n === 1 ? "" : "s"}`);
+    }).catch(() => {});
   }
 
   document.querySelectorAll("canvas.halftone").forEach(halftone);
-  reveals();
   copies();
-  tabs();
+  heroRows();
+  githubStats();
 })();

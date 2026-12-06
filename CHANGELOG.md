@@ -1,5 +1,40 @@
 # Changelog
 
+## 1.0.0-beta.3
+
+The first release with a Windows installer, `quota-setup-x64.exe`. Quota now reads a sign-in only after you choose Connect. A redesigned home, home sections, pinning, plan labels and per-window notification levels are new.
+
+### Added
+
+- 9 more providers, 13 in all: Gemini CLI, OpenCode Go, Z.AI, Kimi Code, MiniMax, Command Code, DeepSeek and Kimi API. Prepaid balances show as an amount left.
+- Grok as a metered provider, with its plan name, in place of Cursor.
+- A Connect step: Quota reads a sign-in only after you allow it, and has a Done button back to your limits.
+- Home sections (Pinned, Running out, On track, Used up), pinning and plan labels.
+- Notification levels per window: session 20% left, weekly and monthly 10%.
+- Provider logos for all 13 providers.
+- Pull request and issue templates, a contributing guide, a code of conduct and a security policy.
+
+### Removed
+
+- The `quota` command line tool and its MCP server. If you set up a status line or an MCP entry that runs `quota`, remove it.
+
+### Changed
+
+- Each home row leads with its number: the tightest limit's *9% left* (or *$15.00 left*) in one column down the list, with which limit it is and when it resets under the name (*Monthly · resets in 1d 5h*). Before, a row showed a bar and an unlabelled time.
+- The footer says how fresh the numbers are: *Updated 2m ago · next in 3m*.
+- Tools still waiting for their first check sit under **Checking**, not with tools that failed; those sit under **Needs attention**, with **Open Add account**.
+- A row whose limit window ended says *Window ended · updating* instead of showing an empty bar.
+- About shows the Quota mark and says what Quota does in one line.
+- Square corners with a small round: 12px cards, 8px buttons. The figure on each row is the same size as the name. The popup stays on Slint, about 7 MB in the tray, with no browser engine.
+- One logo everywhere: the website mark, a white ring with no background (dark on a light taskbar).
+- The ••• menu has **Close** in place of **Quit**, so the popup no longer takes Quota out of the tray. **Quit** is in the tray icon's right-click menu and asks first.
+- The popup is a tray flyout, like the clock or volume. It always opens at the tray icon, including from the Start menu or the installer, never in the middle of the screen. It has no taskbar button or Alt+Tab entry and can't be dragged away.
+- Esc always goes back a page or closes the popup, and opening it from the ^ overflow panel now gives it the keyboard focus.
+
+### Not yet
+
+- More than one account of the same tool.
+
 ## 1.0.0-beta.2 — 2026-11-30
 
 First downloadable beta of Quota, a Windows tray app and CLI for AI coding subscription limits and token use. Local only: no account, no server, no telemetry. The download is a portable zip, `quota-windows-x64.zip`. The build is unsigned, and there is no installer yet. Tag `v1.0.0-beta.1` published nothing: clippy rejected one closure in the tray.
