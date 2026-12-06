@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.0.0-beta.3
+## 1.0.0-beta.3 — 2026-12-06
 
 The first release with a Windows installer, `quota-setup-x64.exe`. Quota now reads a sign-in only after you choose Connect. A redesigned home, home sections, pinning, plan labels and per-window notification levels are new.
 
