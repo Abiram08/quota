@@ -2,7 +2,7 @@
 # Only what is needed to build, test and understand Quota:
 #   Cargo.toml, Cargo.lock, .cargo/       workspace, locked dependencies
 #   crates/*/src, crates/*/build.rs       Rust sources
-#   crates/tray/ui/**/*.slint             the popup UI
+#   crates/tray/ui/                       the popup UI
 #   crates/tray/ui/icons/*.svg            interface icons and provider logos (embedded)
 #   crates/tray/ui/fonts/*.ttf            Geist (embedded)
 #   crates/core/tests/fixtures/*.json     sanitised test responses
@@ -56,6 +56,8 @@
 *.svg
 !/crates/tray/ui/icons/*.svg
 !/site/**/*.svg
+# The installer and shortcut icon (scripts/make-icon.py).
+!/packaging/quota.ico
 *.ttf
 *.otf
 *.woff
@@ -132,6 +134,8 @@ auth.json
 CLAUDE.local.md
 .codex/
 .cursor/
+.agents/
+skills-lock.json
 .aider*
 .DS_Store
 Thumbs.db
@@ -151,3 +155,6 @@ $RECYCLE.BIN/
 # Detailed third-party sources stay local; README.md has the credits and
 # the licence texts ship next to the fonts and icons.
 /THIRD_PARTY.md
+/10x-better-project.SKILL.md
+/pstack-launch-prompt.md
+/crates/tray/gen/

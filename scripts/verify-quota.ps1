@@ -11,7 +11,7 @@ Set-Location $root
 $env:CARGO_TARGET_DIR = $TargetDir
 
 Write-Host "== build =="
-cargo build --release -p quota-tray -p quota --locked
+cargo build --release -p quota-tray --locked
 if (-not $?) { exit 1 }
 
 $tray = Join-Path $TargetDir "release\quota-tray.exe"
@@ -30,9 +30,4 @@ if (-not $SkipClippy) {
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 
-Write-Host "== bench-popup =="
-$bench = Join-Path $env:TEMP "quota-bench-$(Get-Date -Format yyyyMMdd-HHmmss).txt"
-& $tray --bench-popup $bench
-Get-Content $bench
-
-Write-Host "OK — see $bench"
+Write-Host "OK"

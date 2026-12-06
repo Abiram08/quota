@@ -27,28 +27,44 @@ jobs:
         run: cargo test --workspace --locked
       - name: Release build
         run: cargo build --release --workspace --locked
-      - name: Package zip
+      - name: Installer
+        shell: pwsh
+        run: |
+          choco install innosetup --no-progress -y
+          $version = "${{ github.ref_name }}".TrimStart('v')
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Qp "/DAppVersion=$version" "/DBinDir=$PWD\target\release" packaging\quota.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Package release
         id: package
         shell: pwsh
         run: |
+          Copy-Item target/installer/quota-setup-x64.exe .
+          $hashExe = (Get-FileHash -Algorithm SHA256 quota-setup-x64.exe).Hash.ToLower()
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Copy-Item target/release/quota.exe, target/release/quota-tray.exe, LICENSE, README.md dist/
+          Copy-Item target/release/quota-tray.exe, LICENSE, README.md dist/
           Compress-Archive -Force -Path dist/* -DestinationPath quota-windows-x64.zip
-          $hash = (Get-FileHash -Algorithm SHA256 quota-windows-x64.zip).Hash.ToLower()
-          "$hash  quota-windows-x64.zip" | Set-Content -Encoding ascii SHA256SUMS.txt
-          "sha256=$hash" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          $hashZip = (Get-FileHash -Algorithm SHA256 quota-windows-x64.zip).Hash.ToLower()
+          @(
+            "$hashExe  quota-setup-x64.exe"
+            "$hashZip  quota-windows-x64.zip"
+          ) | Set-Content -Encoding ascii SHA256SUMS.txt
+          "sha256_exe=$hashExe" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "sha256_zip=$hashZip" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
       - name: Upload to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           files: |
+            quota-setup-x64.exe
             quota-windows-x64.zip
             SHA256SUMS.txt
           generate_release_notes: true
           body: |
-            Windows x64 portable zip for Quota ${{ github.ref_name }}.
+            Windows x64 build for Quota ${{ github.ref_name }}.
 
-            Unzip anywhere and run `quota-tray.exe`. This build is not code-signed, so SmartScreen may say the publisher is unknown. Choose More info, then Run anyway, if you downloaded it from this release.
+            Download `quota-setup-x64.exe` and run it. It installs Quota for your user (no admin prompt) with a Start menu and desktop icon. The zip is a portable copy.
 
-            SHA-256 of `quota-windows-x64.zip`:
+            This build is not code-signed, so SmartScreen may say the publisher is unknown. Choose More info, then Run anyway, if you downloaded it from this release.
 
-            `${{ steps.package.outputs.sha256 }}`
+            SHA-256 of `quota-setup-x64.exe`:
+
+            `${{ steps.package.outputs.sha256_exe }}`
