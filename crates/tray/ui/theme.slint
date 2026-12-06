@@ -3,7 +3,7 @@
 // colour literals anywhere else (checked by a test in src/theme_tests.rs).
 //
 // The home is one row per connected provider (its logo, the name, a
-// bar of what is used and the time until it resets); a row opens in place
+// bar of what is left and the time until it resets); a row opens in place
 // to show every limit.
 //
 // ---- The grid ----
@@ -20,7 +20,7 @@
 // enough to hit (Fitts) and the same on every page, so nothing jumps.
 //
 // ---- Colour ----
-// Neutral surfaces. Data has one hue: green for what is used. Orange and
+// Neutral surfaces. Data has one hue: green while there is room. Orange and
 // red only when a limit is low. Buttons are neutral: near-black (light) or near-white
 // (dark) for the one primary action. Words carry every state ("11% left",
 // "Running out"); colour repeats them.
@@ -94,6 +94,9 @@ export global Theme {
     out property <color> brand-codex: #74AA9C;
     out property <color> brand-copilot: #A855F7;
     out property <color> brand-openrouter: #6467F2;
+    out property <color> brand-gemini: #3186FF;
+    out property <color> brand-minimax: #E73562;
+    out property <color> brand-deepseek: #4D6BFE;
 
     // ---- Type: Geist (SIL OFL 1.1), embedded. Four sizes, three weights.
     out property <string> font-family: "Geist";
@@ -131,6 +134,8 @@ export global Theme {
     // A provider's logo on the home list: larger than an inline icon, and
     // on no background.
     out property <length> logo-large: 24px;
+    // The Quota mark on the first-run welcome.
+    out property <length> mark-welcome: 64px;
     out property <length> bar-height: 6px;
     out property <length> ring-stroke: 2.5px;
     // A switch: 32x20 track, 16px knob inset by space-2.
@@ -145,14 +150,15 @@ export global Theme {
     out property <length> popup-width: 380px;
     out property <length> menu-width: 216px;
 
-    // ---- Shape: soft, rounded corners, stepping down as they nest ----
+    // ---- Shape: square with rounded corners, stepping down as they nest ----
+    // Small radii, so cards and buttons read as squares, not pills.
     // Nested corners stay concentric: outer = inner + the gap between them.
-    // A segmented thumb (8) sits 2px inside its track (10); a menu item (8)
-    // sits 4px inside the menu (12). Switches and bars are full pills.
-    out property <length> radius-card: 16px;
-    out property <length> radius-menu: 12px;
-    out property <length> radius-control: 10px;
-    out property <length> radius-thumb: 8px;
+    // A segmented thumb (6) sits 2px inside its track (8); a menu item (6)
+    // sits 4px inside the menu (10). Only switches and bars are full pills.
+    out property <length> radius-card: 12px;
+    out property <length> radius-menu: 10px;
+    out property <length> radius-control: 8px;
+    out property <length> radius-thumb: 6px;
 
     // ---- Motion (after Emil Kowalski's animation rules) ----
     // Only opacity and position move: the software renderer cannot scale or
@@ -182,6 +188,8 @@ export global Theme {
     out property <length> shift-menu: reduce-motion ? 0px : 4px;
     // About is a modal: it fades in place.
     out property <duration> motion-modal: 200ms;
+    // First-run intro and staged provider rows on Connect.
+    out property <duration> motion-onboarding: reduce-motion ? 0ms : 320ms;
     // How long a pointer rests on an icon button before its name shows.
     out property <duration> tooltip-delay: 450ms;
 }

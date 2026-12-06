@@ -1,0 +1,56 @@
+// The Quota mark, name, version and what it does, centred. The welcome and
+// About show the same block; only their buttons differ.
+import { Theme } from "../theme.slint";
+
+export component BrandBlock inherits VerticalLayout {
+    in property <string> version;
+    spacing: Theme.space-4;
+    // The same mark as the tray icon.
+    HorizontalLayout {
+        alignment: center;
+        padding-bottom: Theme.space-12;
+        Image {
+            source: @image-url("../icons/quota-mark.svg");
+            colorize: Theme.text;
+            width: Theme.mark-welcome;
+            height: Theme.mark-welcome;
+            accessible-role: none;
+        }
+    }
+    Text {
+        text: "Quota";
+        color: Theme.text;
+        font-family: Theme.font-family;
+        font-size: Theme.font-display;
+        letter-spacing: Theme.tracking-display;
+        font-weight: Theme.weight-strong;
+        horizontal-alignment: center;
+    }
+    Text {
+        text: "Version " + root.version;
+        color: Theme.text-secondary;
+        font-family: Theme.font-family;
+        font-size: Theme.font-meta;
+        horizontal-alignment: center;
+    }
+    VerticalLayout {
+        padding-top: Theme.space-16;
+        spacing: Theme.space-4;
+        Text {
+            text: "Your AI coding limits, next to the clock.";
+            color: Theme.text;
+            font-family: Theme.font-family;
+            font-size: Theme.font-body;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+        Text {
+            text: "Reads only the tools you connect, on this PC. No account, no server, no telemetry.";
+            color: Theme.text-secondary;
+            font-family: Theme.font-family;
+            font-size: Theme.font-meta;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+    }
+}

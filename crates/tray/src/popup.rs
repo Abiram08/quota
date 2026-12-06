@@ -6,12 +6,13 @@ use crate::model::{self, Logo};
 use crate::ui;
 use quota_core::config::{ResetTimers, Theme, UsageMode};
 use quota_core::tokens::Report;
-use slint::{ComponentHandle, LogicalSize, ModelRc, PhysicalPosition, PhysicalSize, VecModel};
+use slint::{ComponentHandle, ModelRc, PhysicalPosition, PhysicalSize, VecModel};
 use std::cell::{Cell, RefCell};
 use std::time::{Duration, Instant};
 use windows_sys::Win32::Foundation::POINT;
-use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromPoint, MONITORINFO, MONITOR_DEFAULTTONEAREST};
-use windows_sys::Win32::UI::WindowsAndMessaging::GetCursorPos;
+use windows_sys::Win32::Graphics::Gdi::{
+    GetMonitorInfoW, MonitorFromPoint, MONITORINFO, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTOPRIMARY,
+};
 
 /// GitHub Sponsors page (also in README and .github/FUNDING.yml).
 const SPONSOR_URL: &str = "https://github.com/sponsors/Abiram08";
@@ -24,8 +25,6 @@ thread_local! {
     /// Benchmark: keep the popup open when it loses focus.
     static BENCH: Cell<bool> = const { Cell::new(false) };
     static FRAMES: Cell<u32> = const { Cell::new(0) };
-    /// First-run welcome: open Add account once per process when nothing is connected.
-    static WELCOME_CONNECT_ONCE: Cell<bool> = const { Cell::new(false) };
 }
 
 pub fn set_bench(on: bool) {
@@ -54,6 +53,28 @@ pub fn toggle() {
     }
 }
 
+thread_local! {
+    /// The popup was opened only to ask about quitting, so Cancel closes it.
+    static QUIT_ONLY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Quit from the tray menu: ask in the popup, opening it if needed.
+pub fn ask_quit() {
+    let was_open = is_open();
+    if !was_open {
+        open_now();
+    }
+    QUIT_ONLY.with(|q| q.set(!was_open));
+    POPUP.with(|p| {
+        if let Some(ui) = p.borrow().as_ref() {
+            ui.set_menu_open(false);
+            ui.set_quit_only(!was_open);
+            ui.set_quit_open(true);
+        }
+    });
+    slint::Timer::single_shot(Duration::ZERO, relayout);
+}
+
 pub fn close() {
     // Take it out first so nothing re-enters a borrowed popup.
     let ui = POPUP.with(|p| p.borrow_mut().take());
@@ -70,9 +91,16 @@ fn to_ui_logo(l: Logo) -> ui::Logo {
         Logo::None => ui::Logo::None,
         Logo::Claude => ui::Logo::Claude,
         Logo::OpenAi => ui::Logo::Openai,
-        Logo::Cursor => ui::Logo::Cursor,
         Logo::Copilot => ui::Logo::Copilot,
         Logo::OpenRouter => ui::Logo::Openrouter,
+        Logo::Grok => ui::Logo::Grok,
+        Logo::Gemini => ui::Logo::Gemini,
+        Logo::OpenCode => ui::Logo::Opencode,
+        Logo::Zai => ui::Logo::Zai,
+        Logo::Kimi => ui::Logo::Kimi,
+        Logo::MiniMax => ui::Logo::Minimax,
+        Logo::CommandCode => ui::Logo::Commandcode,
+        Logo::DeepSeek => ui::Logo::Deepseek,
     }
 }
 
@@ -122,11 +150,18 @@ fn to_ui_rows(rows: &[model::ProviderRow]) -> ModelRc<ui::ProviderRowData> {
                 initial: r.initial.as_str().into(),
                 name: r.name.as_str().into(),
                 fill: r.fill as f32,
-                time: r.time.as_str().into(),
+                figure: r.figure.as_str().into(),
+                figure_note: r.figure_note.as_str().into(),
+                detail: r.detail.as_str().into(),
                 tone: r.tone,
                 status: r.status.as_str().into(),
                 status_tone: r.status_tone,
                 a11y: r.a11y.as_str().into(),
+                id: r.id.as_str().into(),
+                plan: r.plan.as_str().into(),
+                group: r.group,
+                pinned: r.pinned,
+                beta: r.beta,
             })
             .collect(),
     )
@@ -151,6 +186,23 @@ fn hwnd(ui: &ui::Popup) -> Option<windows_sys::Win32::Foundation::HWND> {
             _ => None,
         })
         .flatten()
+}
+
+/// Brings the popup to the front with the keyboard focus, if it is not.
+fn focus(ui: &ui::Popup) {
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetFocus, SetFocus};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, SetForegroundWindow};
+    if let Some(h) = hwnd(ui) {
+        unsafe {
+            if GetForegroundWindow() != h {
+                SetForegroundWindow(h);
+            }
+            // The keys go to the popup, not to the hidden tray window that owns it.
+            if GetForegroundWindow() == h && GetFocus() != h {
+                SetFocus(h);
+            }
+        }
+    }
 }
 
 /// Rounded corners, shadow and a border in the current theme's colour.
@@ -178,6 +230,8 @@ pub struct FillArgs<'a> {
     pub stale_after: i64,
     /// Providers turned on in Settings, in order.
     pub enabled: &'a [String],
+    /// Providers pinned to the top.
+    pub pinned: &'a [String],
     pub notify: bool,
     pub poll_secs: u64,
     pub autostart: bool,
@@ -203,16 +257,21 @@ pub fn fill(ui: &ui::Popup, snap: &quota_core::snapshot::Snapshot, a: &FillArgs,
         low_left: a.low_left,
         hot_left: a.hot_left,
         report,
+        pinned: a.pinned,
     };
-    let cards = model::usage_cards(snap, a.enabled, &q);
+    let order = model::home_order(snap, a.enabled, &q);
+    let cards = model::usage_cards(snap, &order, &q);
     ui.set_show_empty(model::show_empty(&cards));
     // Connected providers get a card each; the rest share one card.
     let (on, off): (Vec<model::UsageCard>, Vec<model::UsageCard>) = cards.iter().cloned().partition(|c| c.connected);
     ui.set_cards(to_ui_cards(&on));
     ui.set_offline(to_ui_cards(&off));
-    ui.set_rows(to_ui_rows(&model::provider_rows(snap, a.enabled, &q)));
+    ui.set_offline_title(model::offline_title(&off).into());
+    ui.set_rows(to_ui_rows(&model::provider_rows(snap, &order, &q)));
     ui.set_app_version(env!("CARGO_PKG_VERSION").into());
-    let connectors = model::connectors(snap, Some(a.enabled));
+    let found = |id: &str| quota_core::providers::detect::sign_in_found(id);
+    let installed = |program: &str| crate::on_path(program);
+    let connectors = model::connectors(snap, Some(a.enabled), &model::Probe { found: &found, installed: &installed });
     ui.set_welcome(model::is_welcome(snap));
     ui.set_connect_summary(
         format!("{} of {} connected", connectors.iter().filter(|c| c.connected).count(), connectors.len()).into(),
@@ -230,6 +289,11 @@ pub fn fill(ui: &ui::Popup, snap: &quota_core::snapshot::Snapshot, a: &FillArgs,
                 connected: c.connected,
                 link_label: c.link_label.as_str().into(),
                 link_url: c.link_url.as_str().into(),
+                id: c.id.into(),
+                enabled: c.enabled,
+                found: c.found,
+                sign_in_label: c.sign_in_label.as_str().into(),
+                beta: c.beta,
             })
             .collect(),
     ));
@@ -266,7 +330,8 @@ pub fn fill(ui: &ui::Popup, snap: &quota_core::snapshot::Snapshot, a: &FillArgs,
 
 fn fill_live(ui: &ui::Popup) {
     let now = quota_core::time::now();
-    let mut footer = model::footer(now, crate::is_refreshing(), crate::next_update_at());
+    let fetched_at = crate::with_snapshot(|s| s.fetched_at).unwrap_or(0);
+    let mut footer = model::footer(now, crate::is_refreshing(), crate::next_update_at(), fetched_at);
     if COPIED.with(|c| c.get()) {
         footer = format!("Copied · {footer}");
     }
@@ -278,6 +343,7 @@ fn fill_live(ui: &ui::Popup) {
         footer: &footer,
         stale_after: 2 * crate::poll_secs(),
         enabled: &cfg.enabled_providers,
+        pinned: &cfg.pinned_providers,
         notify: cfg.notifications.enabled,
         poll_secs: cfg.poll_interval_secs,
         autostart: crate::sys::autostart_enabled(),
@@ -295,8 +361,36 @@ fn fill_live(ui: &ui::Popup) {
     });
 }
 
+/// Where the popup opens from: the tray icon, like the clock and volume
+/// flyouts, whether it was opened by a click, the Start menu shortcut or
+/// the installer. Physical screen pixels.
+fn tray_anchor() -> (i32, i32) {
+    use windows_sys::Win32::Foundation::RECT;
+    use windows_sys::Win32::UI::Shell::{Shell_NotifyIconGetRect, NOTIFYICONIDENTIFIER};
+    unsafe {
+        let mut id: NOTIFYICONIDENTIFIER = std::mem::zeroed();
+        id.cbSize = std::mem::size_of::<NOTIFYICONIDENTIFIER>() as u32;
+        id.hWnd = crate::main_hwnd();
+        id.uID = crate::ICON_UID;
+        let mut r: RECT = std::mem::zeroed();
+        if !id.hWnd.is_null() && Shell_NotifyIconGetRect(&id, &mut r) == 0 && r.right > r.left {
+            return ((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+        }
+        // No rect: the icon is hidden in the ^ overflow, or the taskbar
+        // auto-hides. Use the notification-area corner of the main screen
+        // (where the taskbar is: bottom, top or a side).
+        let mut mi: MONITORINFO = std::mem::zeroed();
+        mi.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
+        GetMonitorInfoW(MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY), &mut mi);
+        let (w, m) = (mi.rcWork, mi.rcMonitor);
+        let x = if w.left > m.left { w.left } else { w.right };
+        let y = if w.top > m.top { w.top } else { w.bottom };
+        (x, y)
+    }
+}
+
 /// Sizes the window to its content and places it at the taskbar corner of
-/// the monitor the click came from (any taskbar edge, any DPI).
+/// the monitor holding the tray icon (any taskbar edge, any DPI).
 fn place(ui: &ui::Popup) {
     let (ax, ay) = ANCHOR.with(|a| a.get());
     unsafe {
@@ -316,8 +410,12 @@ fn place(ui: &ui::Popup) {
         ui.set_max_body_height((avail_logical - 120.0).max(160.0));
         let width = ui.global::<ui::Theme>().get_popup_width();
         let h_logical = ui.get_content_height().min(avail_logical);
-        ui.window().set_size(LogicalSize::new(width, h_logical));
         let (w, h) = ((width * scale).round() as i32, (h_logical * scale).round() as i32);
+        // Physical pixels from the monitor's own scale: a logical size set
+        // before Windows applies the DPI comes out unscaled (380 physical at
+        // 125%), which clipped the content on the right. One fixed width on
+        // every page; only the height follows the content.
+        ui.window().set_size(PhysicalSize::new(w as u32, h as u32));
         let x = (ax - w / 2).clamp(work.left + margin, (work.right - w - margin).max(work.left + margin));
         let below_middle = ay > (work.top + work.bottom) / 2;
         let y = if below_middle { work.bottom - h - margin } else { work.top + margin };
@@ -325,41 +423,133 @@ fn place(ui: &ui::Popup) {
     }
 }
 
+fn connect_seen_path() -> Option<std::path::PathBuf> {
+    quota_core::paths::data_dir().map(|d| d.join("connect.seen"))
+}
+
+fn intro_seen_path() -> Option<std::path::PathBuf> {
+    quota_core::paths::data_dir().map(|d| d.join("intro.seen"))
+}
+
+fn intro_seen() -> bool {
+    intro_seen_path().is_some_and(|p| p.is_file())
+}
+
+fn mark_intro_seen() {
+    let Some(path) = intro_seen_path() else { return };
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let _ = std::fs::write(&path, b"");
+}
+
+/// The one-time splash before Connect an account on a new install.
+fn should_show_intro() -> bool {
+    if !crate::config().experiments.onboarding_auto_connect() {
+        return false;
+    }
+    !intro_seen() && !connect_page_seen()
+}
+
+/// True once this install has shown the welcome or Connect an account.
+pub fn onboarding_seen() -> bool {
+    intro_seen() || connect_page_seen()
+}
+
+fn connect_page_seen() -> bool {
+    connect_seen_path().is_some_and(|p| p.is_file())
+}
+
+fn mark_connect_seen() {
+    let Some(path) = connect_seen_path() else { return };
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let _ = std::fs::write(&path, b"");
+}
+
+/// Connect an account is the first page of a new install, and every open
+/// until something is connected. After the user leaves that page, later
+/// opens with a connected tool start on the limits.
+fn should_open_connect() -> bool {
+    if !crate::config().experiments.onboarding_auto_connect() {
+        return false;
+    }
+    if !connect_page_seen() {
+        return true;
+    }
+    crate::with_snapshot(model::is_welcome).unwrap_or(true)
+}
+
+/// Opens Connect an account once, when this install has never shown it.
+pub fn open_first_run() {
+    if !connect_page_seen() && crate::config().experiments.onboarding_auto_connect() {
+        open_now();
+    }
+}
+
 pub fn open_now() {
-    let mut pt = POINT { x: 0, y: 0 };
-    unsafe { GetCursorPos(&mut pt) };
-    ANCHOR.with(|a| a.set((pt.x, pt.y)));
+    ANCHOR.with(|a| a.set(tray_anchor()));
     COPIED.with(|c| c.set(false));
     let Ok(ui) = ui::Popup::new() else { return };
     fill_live(&ui);
-    if !WELCOME_CONNECT_ONCE.with(|c| c.get()) && crate::config().experiments.onboarding_auto_connect() {
-        let welcome = crate::with_snapshot(model::is_welcome).unwrap_or(false);
-        if welcome {
-            ui.set_connect_open(true);
-            WELCOME_CONNECT_ONCE.with(|c| c.set(true));
-        }
+    if should_show_intro() {
+        ui.set_intro_open(true);
+    } else if should_open_connect() {
+        ui.set_connect_open(true);
     }
 
+    ui.on_intro_finished({
+        let ui_weak = ui.as_weak();
+        move || {
+            mark_intro_seen();
+            let Some(ui) = ui_weak.upgrade() else { return };
+            ui.set_intro_open(false);
+            if should_open_connect() {
+                ui.set_connect_open(true);
+            }
+            slint::Timer::single_shot(Duration::ZERO, relayout);
+        }
+    });
     ui.on_connect_opened(refresh);
+    ui.on_connect_dismissed(mark_connect_seen);
     ui.on_check_again(crate::refresh_now);
+    ui.on_toggle_pin(|id| crate::toggle_pin(&id));
+    ui.on_connect_provider(|id| crate::set_connected(&id, true));
+    ui.on_disconnect_provider(|id| crate::set_connected(&id, false));
+    ui.on_sign_in(|id| crate::run_sign_in(&id));
     ui.on_refresh(crate::refresh_now);
     ui.on_open_link(|url| {
         let url = url.to_string();
-        // Only the five sign-in pages. The click never sends Quota anywhere else.
+        // Only the known sign-in pages (model::ACCOUNT_LINKS). The click never sends Quota anywhere else.
         if model::is_account_link(&url) {
             crate::sys::shell_open(None, std::path::Path::new(&url));
         }
     });
     ui.on_cycle_theme(crate::cycle_theme);
-    ui.on_quit(|| {
-        close();
-        crate::quit();
+    ui.on_quit_confirmed(|| {
+        // Defer: never destroy the window from inside its own callback.
+        slint::Timer::single_shot(Duration::ZERO, || {
+            close();
+            crate::quit();
+        });
+    });
+    ui.on_quit_cancelled(|| {
+        if QUIT_ONLY.with(|q| q.replace(false)) {
+            slint::Timer::single_shot(Duration::ZERO, close);
+        } else {
+            POPUP.with(|p| {
+                if let Some(ui) = p.borrow().as_ref() {
+                    ui.set_quit_open(false);
+                }
+            });
+            slint::Timer::single_shot(Duration::ZERO, relayout);
+        }
     });
     ui.on_close_popup(|| {
         // Defer: never destroy the window from inside its own callback.
         slint::Timer::single_shot(Duration::ZERO, close);
     });
-    ui.on_copy_summary(copy_summary);
     ui.on_copy_reset(copy_line);
     ui.on_settings_opened(refresh);
     ui.on_toggle_autostart(|| {
@@ -399,6 +589,42 @@ pub fn open_now() {
                 winit::event::WindowEvent::Focused(false) if !BENCH.with(|b| b.get()) => {
                     slint::Timer::single_shot(Duration::ZERO, close);
                 }
+                // Esc goes back or closes, even when a press has moved
+                // Slint's focus off its key handler.
+                winit::event::WindowEvent::KeyboardInput { event, .. }
+                    if event.logical_key == winit::keyboard::Key::Named(winit::keyboard::NamedKey::Escape) =>
+                {
+                    if event.state.is_pressed() && !event.repeat {
+                        slint::Timer::single_shot(Duration::ZERO, || {
+                            POPUP.with(|p| {
+                                if let Some(ui) = p.borrow().as_ref() {
+                                    ui.invoke_escape();
+                                }
+                            })
+                        });
+                    }
+                    return EventResult::PreventDefault;
+                }
+                // Activated by a click after opening without the focus.
+                winit::event::WindowEvent::Focused(true) => {
+                    slint::Timer::single_shot(Duration::ZERO, || {
+                        POPUP.with(|p| {
+                            if let Some(ui) = p.borrow().as_ref() {
+                                focus(ui);
+                            }
+                        })
+                    });
+                }
+                // The DPI arrived or changed: keep the fixed width at the new scale.
+                winit::event::WindowEvent::ScaleFactorChanged { .. } => {
+                    slint::Timer::single_shot(Duration::ZERO, || {
+                        POPUP.with(|p| {
+                            if let Some(ui) = p.borrow().as_ref() {
+                                place(ui);
+                            }
+                        })
+                    });
+                }
                 // Slint draws while handling RedrawRequested, right after this
                 // callback. A zero timer runs once that frame is done. (The
                 // rendering notifier is not supported by the software renderer.)
@@ -414,6 +640,21 @@ pub fn open_now() {
     let _ = ui.show();
     place(&ui); // the window now exists: apply the final position
     apply_chrome(&ui);
+    // Showing a window does not always focus it: after a tray click Windows
+    // can leave the taskbar in front, and then a click elsewhere never
+    // closes the popup. The tray click lets Quota take the focus.
+    // From the ^ overflow panel, the panel takes the focus back as it
+    // closes, so try again while it goes.
+    focus(&ui);
+    for ms in [150, 350, 700] {
+        slint::Timer::single_shot(Duration::from_millis(ms), || {
+            POPUP.with(|p| {
+                if let Some(ui) = p.borrow().as_ref() {
+                    focus(ui);
+                }
+            })
+        });
+    }
     ui.set_shown(true); // starts the fade/slide-in
     POPUP.with(|p| *p.borrow_mut() = Some(ui));
 }
@@ -450,20 +691,6 @@ fn copy_line(text: slint::SharedString) {
     });
 }
 
-fn copy_summary() {
-    let now = quota_core::time::now();
-    let text = crate::with_snapshot(|s| quota_core::output::plain_summary(s, now)).unwrap_or_default();
-    if text.is_empty() || !crate::sys::copy_text(crate::main_hwnd(), &text) {
-        return;
-    }
-    COPIED.with(|c| c.set(true));
-    refresh();
-    slint::Timer::single_shot(Duration::from_millis(1500), || {
-        COPIED.with(|c| c.set(false));
-        refresh();
-    });
-}
-
 /// `quota-tray --preview <out.bmp> [--light|--dark] [--scale S]` and one of
 /// `--open --settings --connect --welcome --menu --about`: renders the
 /// popup off-screen with the software renderer.
@@ -487,6 +714,10 @@ pub fn render_preview(
     ui.set_settings_open(std::env::args().any(|a| a == "--settings"));
     ui.set_menu_open(std::env::args().any(|a| a == "--menu"));
     ui.set_about_open(std::env::args().any(|a| a == "--about"));
+    ui.set_quit_open(std::env::args().any(|a| a == "--quit"));
+    ui.set_quit_only(std::env::args().any(|a| a == "--quit"));
+    // --intro: the first-run welcome, shown before Add account.
+    ui.set_intro_open(std::env::args().any(|a| a == "--intro"));
     ui.set_connect_open(std::env::args().any(|a| a == "--connect"));
     // Show the sign-in link in the connect preview. The running app stays closed.
     if std::env::args().any(|a| a == "--connect") {
@@ -495,14 +726,14 @@ pub fn render_preview(
     // --welcome: the first-run state, with every provider not signed in.
     let first_run = {
         let mut s = quota_core::snapshot::Snapshot::default();
-        for (id, name) in [("claude", "Claude Code"), ("codex", "Codex"), ("cursor", "Cursor"), ("copilot", "GitHub Copilot"), ("openrouter", "OpenRouter")] {
+        for (id, name) in [("claude", "Claude Code"), ("codex", "Codex"), ("copilot", "GitHub Copilot"), ("grok", "Grok")] {
             s.apply(id, name, Err(quota_core::ProviderError::NotConfigured("not signed in".into())), 0);
         }
         s
     };
     let snap = if welcome { &first_run } else { snap };
     let now = quota_core::time::now();
-    let footer = model::footer(now, false, Some(now + 300));
+    let footer = model::footer(now, false, Some(now + 300), now - 120);
     let report = quota_core::tokens::scan(now);
     let (low_left, hot_left) = model::level_bands(&cfg.notifications.thresholds_percent_left);
     let args = FillArgs {
@@ -511,6 +742,7 @@ pub fn render_preview(
         footer: &footer,
         stale_after: 360,
         enabled: &cfg.enabled_providers,
+        pinned: &cfg.pinned_providers,
         notify: cfg.notifications.enabled,
         poll_secs: cfg.poll_interval_secs,
         autostart: crate::sys::autostart_enabled(),

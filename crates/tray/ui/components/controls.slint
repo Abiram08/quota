@@ -30,6 +30,10 @@ export component Segmented inherits Rectangle {
             accessible-role: tab;
             accessible-label: item;
             accessible-item-selected: i == root.current;
+            accessible-action-default => {
+                root.current = i;
+                root.selected(i);
+            }
             Text {
                 text: item;
                 color: touch.has-hover ? Theme.text : Theme.text-secondary;
@@ -173,6 +177,26 @@ export component Switch inherits Rectangle {
 }
 
 // The name of a group of rows: sentence case, small, grey.
+// A small tag beside a name, such as "Beta" or a plan.
+export component Chip inherits VerticalLayout {
+    in property <string> text;
+    alignment: center;
+    Rectangle {
+        background: Theme.track;
+        border-radius: Theme.radius-thumb;
+        width: label.preferred-width + 2 * Theme.space-8;
+        height: label.preferred-height + Theme.space-4;
+        label := Text {
+            x: Theme.space-8;
+            text: root.text;
+            color: Theme.text-secondary;
+            font-family: Theme.font-family;
+            font-size: Theme.font-meta;
+            vertical-alignment: center;
+        }
+    }
+}
+
 export component SectionLabel inherits Text {
     color: Theme.text-secondary;
     font-family: Theme.font-family;
@@ -321,6 +345,7 @@ export component MenuItem inherits Rectangle {
     animate background { duration: Theme.motion-hover; easing: ease; }
     accessible-role: button;
     accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
     HorizontalLayout {
         padding-left: Theme.space-8;
         padding-right: Theme.space-8;

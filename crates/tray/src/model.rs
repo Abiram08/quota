@@ -12,23 +12,37 @@ use quota_core::tokens::{Report, Source};
 use quota_core::{format, output, Limit, Unit};
 
 /// Mirrors `Logo` in ui/components/logo.slint. `None` = show the initial.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub enum Logo {
     None,
     Claude,
     OpenAi,
-    Cursor,
     Copilot,
     OpenRouter,
+    Grok,
+    Gemini,
+    OpenCode,
+    Zai,
+    Kimi,
+    MiniMax,
+    CommandCode,
+    DeepSeek,
 }
 
 pub fn logo_for(provider: &str) -> Logo {
     match provider {
         "claude" => Logo::Claude,
         "codex" | "chatgpt" | "openai" => Logo::OpenAi,
-        "cursor" => Logo::Cursor,
         "copilot" => Logo::Copilot,
         "openrouter" => Logo::OpenRouter,
+        "grok" => Logo::Grok,
+        "gemini" => Logo::Gemini,
+        "opencode" => Logo::OpenCode,
+        "zai" => Logo::Zai,
+        "kimi" | "kimi-code" => Logo::Kimi,
+        "minimax" => Logo::MiniMax,
+        "commandcode" => Logo::CommandCode,
+        "deepseek" => Logo::DeepSeek,
         _ => Logo::None,
     }
 }
@@ -43,29 +57,46 @@ pub fn popup_name(id: &str) -> &'static str {
     match id {
         "claude" => "Claude",
         "codex" => "ChatGPT",
-        "cursor" => "Cursor",
+        "grok" => "Grok",
         "copilot" => "Copilot",
         "openrouter" => "OpenRouter",
+        "gemini" => "Gemini",
+        "opencode" => "OpenCode",
+        "zai" => "Z.AI",
+        "kimi-code" => "Kimi Code",
+        "minimax" => "MiniMax",
+        "commandcode" => "Command Code",
+        "deepseek" => "DeepSeek",
+        "kimi" => "Kimi API",
         _ => "Provider",
     }
 }
 
-/// `Next update in 5m` / `Updating…`.
-pub fn footer(now: i64, refreshing: bool, next_update_at: Option<i64>) -> String {
+/// How fresh the numbers are, and when they update next:
+/// `Updated 2m ago · next in 3m`, `Updating…`, `Not checked yet · next in 5m`.
+pub fn footer(now: i64, refreshing: bool, next_update_at: Option<i64>, fetched_at: i64) -> String {
     if refreshing {
         return "Updating…".into();
     }
+    let age = now - fetched_at;
+    let fresh = if fetched_at <= 0 {
+        "Not checked yet".to_string()
+    } else if age < 60 {
+        "Updated just now".to_string()
+    } else {
+        format!("Updated {} ago", format::duration(age))
+    };
     match next_update_at {
-        Some(t) if t > now => format!("Next update in {}", format::duration(t - now)),
-        Some(_) => "Updating soon".into(),
-        None => "Paused".into(),
+        Some(t) if t > now => format!("{fresh} · next in {}", format::duration(t - now)),
+        Some(_) => format!("{fresh} · updating soon"),
+        None => format!("{fresh} · paused"),
     }
 }
 
-/// First run: every provider has been checked and none is connected, so
-/// the popup opens on the welcome page instead of an empty home page.
+/// Nothing is connected yet, including a brand-new install whose first
+/// check has not finished. The popup opens on Connect an account.
 pub fn is_welcome(snap: &Snapshot) -> bool {
-    !snap.providers.is_empty() && snap.providers.iter().all(|p| p.is_unavailable())
+    snap.providers.iter().all(|p| p.is_unavailable())
 }
 
 
@@ -101,6 +132,8 @@ pub struct HomeQuery<'a> {
     pub low_left: f64,
     pub hot_left: f64,
     pub report: Option<&'a Report>,
+    /// Providers the user pinned to the top.
+    pub pinned: &'a [String],
 }
 
 /// `(orange threshold, red threshold)` from the user's notice list.
@@ -125,16 +158,42 @@ fn used_up(l: &Limit) -> bool {
     (l.limit > 0.0 && l.used >= l.limit) || l.percent_left() <= 0.0
 }
 
+/// How much of a bar is filled, 0..=1. The bar shows the same number as the
+/// words beside it: what is left by default (a short red bar is almost
+/// gone, as in the CLI), or what is used when Settings asks for that.
+fn bar_fill(left_percent: f64, mode: UsageMode) -> f64 {
+    let left = left_percent.clamp(0.0, 100.0);
+    match mode {
+        UsageMode::Left => left / 100.0,
+        UsageMode::Used => (100.0 - left) / 100.0,
+    }
+}
+
 /// The figure beside a bar, in words, as Settings asks: `58% left` or
-/// `42% used`, `$15.00 left`, `50 req left`. The bar itself always shows
-/// what is used, so the word says which number this is.
+/// `42% used`, `$15.00 left`, `50 req left`. The bar shows the same number
+/// (see `bar_fill`).
 fn figure(l: &Limit, mode: UsageMode) -> String {
+    let (n, word) = headline(l, mode);
+    format!("{n} {word}")
+}
+
+/// A home row's headline: the number and its word, as Settings asks.
+/// `("9%", "left")`, `("42%", "used")`, `("$15.00", "left")`.
+fn headline(l: &Limit, mode: UsageMode) -> (String, String) {
     let left = l.percent_left();
     match (mode, l.unit) {
-        (UsageMode::Left, Unit::Percent) => format!("{}% left", left.floor() as i64),
-        (UsageMode::Used, Unit::Percent) => format!("{}% used", (100.0 - left).floor() as i64),
-        (UsageMode::Left, u) => format!("{} left", amount_text((l.limit - l.used).max(0.0), u)),
-        (UsageMode::Used, u) => format!("{} used", amount_text(l.used.max(0.0), u)),
+        (UsageMode::Left, Unit::Percent) => (format!("{}%", left.floor() as i64), "left".into()),
+        (UsageMode::Used, Unit::Percent) => (format!("{}%", (100.0 - left).floor() as i64), "used".into()),
+        (UsageMode::Left, u) => (amount_text((l.limit - l.used).max(0.0), u), "left".into()),
+        (UsageMode::Used, u) => (amount_text(l.used.max(0.0), u), "used".into()),
+    }
+}
+
+fn lower_first(s: &str) -> String {
+    let mut c = s.chars();
+    match c.next() {
+        Some(f) => f.to_lowercase().chain(c).collect(),
+        None => String::new(),
     }
 }
 
@@ -154,7 +213,7 @@ fn copy_of(name: &str, label: &str, l: &Limit, now: i64, timers: ResetTimers) ->
 }
 
 /// One line on a provider's card.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct UsageLine {
     pub header: String,
     pub label: String,
@@ -169,7 +228,7 @@ pub struct UsageLine {
 }
 
 /// One provider's card, opened from its row on the home list.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct UsageCard {
     pub id: String,
     pub logo: Logo,
@@ -198,7 +257,7 @@ fn usage_line(name: &str, l: &Limit, header: String, q: &HomeQuery) -> UsageLine
         };
     }
     let left = l.percent_left();
-    let fill = (100.0 - left) / 100.0;
+    let fill = bar_fill(left, q.mode);
     let amount = figure(l, q.mode);
     let tone = tone_of(left, q.low_left, q.hot_left);
     let reset = reset_phrase(l, q.now, q.timers);
@@ -246,7 +305,7 @@ fn today_line(id: &str, report: Option<&Report>, now: i64) -> Option<UsageLine> 
 /// labels become separate groups inside the card. Quota does not invent a
 /// second account: a tool that reports one plan is one group.
 pub fn usage_cards(snap: &Snapshot, enabled: &[String], q: &HomeQuery) -> Vec<UsageCard> {
-    let hints = connectors(snap, None);
+    let hints = connectors(snap, None, &Probe::NONE);
     enabled
         .iter()
         .map(|id| {
@@ -265,7 +324,7 @@ pub fn usage_cards(snap: &Snapshot, enabled: &[String], q: &HomeQuery) -> Vec<Us
             };
             match snap.provider(id) {
                 None => {
-                    card.error = "Not checked yet".into();
+                    card.error = NOT_CHECKED.into();
                     card.hint = "Quota checks it on the next update.".into();
                 }
                 Some(p) if p.is_unavailable() => {
@@ -301,34 +360,88 @@ pub fn usage_cards(snap: &Snapshot, enabled: &[String], q: &HomeQuery) -> Vec<Us
         .collect()
 }
 
+const NOT_CHECKED: &str = "Not checked yet";
+
+/// The heading over the providers that show no limits: `Checking` while
+/// every one of them is waiting for its first check, else `Needs attention`.
+pub fn offline_title(offline: &[UsageCard]) -> &'static str {
+    if offline.iter().all(|c| c.error == NOT_CHECKED) {
+        "Checking"
+    } else {
+        "Needs attention"
+    }
+}
+
 /// True when no enabled provider has limits, so the home is the welcome.
 pub fn show_empty(cards: &[UsageCard]) -> bool {
     !cards.iter().any(|c| c.connected)
 }
 
 /// One provider on the home list.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct ProviderRow {
     pub logo: Logo,
     pub initial: String,
     pub name: String,
-    /// 0..=1 of the tightest limit that is used.
+    /// 0..=1 of the bar, the same number as `figure` (left, or used per Settings).
     pub fill: f64,
-    /// Time until that limit resets: `12h 51m`. Empty when it has no date.
-    pub time: String,
+    /// The row's headline number for its tightest limit: `9%`, `$15.00`, `—`.
+    pub figure: String,
+    /// The word under the figure: `left` or `used`; empty with no figure.
+    pub figure_note: String,
+    /// Which limit, and when it resets: `Monthly · resets in 1d 5h`.
+    pub detail: String,
     /// 0 plenty left (green), 1 running low (orange), 2 almost gone (red).
     pub tone: i32,
-    /// A word beside the name only when there is news, else empty.
+    /// `Older data` when the last check failed, else empty. How much is left
+    /// is said by the figure and the section heading.
     pub status: String,
     /// 0 neutral, 1 orange, 2 red.
     pub status_tone: i32,
     pub a11y: String,
+    pub id: String,
+    /// The plan this account is on (`Pro`, `Free`), when the provider reports it.
+    pub plan: String,
+    /// 0 Pinned, 1 Running out, 2 On track, 3 Used up.
+    pub group: i32,
+    pub pinned: bool,
+    pub beta: bool,
+}
+
+/// Which home section a connected provider belongs to.
+fn group_of(id: &str, p: &quota_core::snapshot::ProviderSnapshot, q: &HomeQuery) -> i32 {
+    if q.pinned.iter().any(|x| x == id) {
+        return 0;
+    }
+    let tightest = p.limits.iter().filter(|l| !l.has_reset(q.now)).min_by(|a, b| a.percent_left().total_cmp(&b.percent_left()));
+    match tightest {
+        Some(l) if used_up(l) => 3,
+        Some(l) if tone_of(l.percent_left(), q.low_left, q.hot_left) >= 1 => 1,
+        _ => 2,
+    }
+}
+
+/// Connected providers sorted into the home sections (Pinned, Running out,
+/// On track, Used up), keeping settings order inside each. Rows and cards
+/// both take this order, so row `i` still opens card `i`. Providers that
+/// are not connected keep their place after them.
+pub fn home_order(snap: &Snapshot, enabled: &[String], q: &HomeQuery) -> Vec<String> {
+    let mut on: Vec<(i32, &String)> = Vec::new();
+    let mut off: Vec<&String> = Vec::new();
+    for id in enabled {
+        match snap.provider(id).filter(|p| !p.is_unavailable()) {
+            Some(p) => on.push((group_of(id, p, q), id)),
+            None => off.push(id),
+        }
+    }
+    on.sort_by_key(|(g, _)| *g);
+    on.into_iter().map(|(_, id)| id.clone()).chain(off.into_iter().cloned()).collect()
 }
 
 /// One row per connected provider, in settings order, with the same order
 /// and count as the connected cards, so row `i` opens card `i`. The row
-/// shows the provider's tightest current limit (least left): how much of it
-/// is used, and how long until it resets. A limit whose window has ended is
+/// shows the provider's tightest current limit (least left) as a bar that
+/// follows Settings (what is left by default), and how long until it resets. A limit whose window has ended is
 /// skipped; with none left the row has an empty bar and no time.
 pub fn provider_rows(snap: &Snapshot, enabled: &[String], q: &HomeQuery) -> Vec<ProviderRow> {
     enabled
@@ -337,21 +450,27 @@ pub fn provider_rows(snap: &Snapshot, enabled: &[String], q: &HomeQuery) -> Vec<
             let p = snap.provider(id).filter(|p| !p.is_unavailable())?;
             let name = popup_name(id);
             let tightest = p.limits.iter().filter(|l| !l.has_reset(q.now)).min_by(|a, b| a.percent_left().total_cmp(&b.percent_left()));
-            let (fill, time, tone, mut a11y) = match tightest {
+            let (fill, figure, figure_note, detail, tone) = match tightest {
                 Some(l) => {
                     let left = l.percent_left();
-                    let used = (100.0 - left).clamp(0.0, 100.0);
-                    let time = l.resets_at.map(|t| format::duration((t - q.now).max(0))).unwrap_or_default();
-                    let mut a11y = format!("{name}, {}: {}% used", l.label, used.floor() as i64);
-                    if !time.is_empty() {
-                        a11y.push_str(&format!(", resets in {time}"));
-                    }
-                    (used / 100.0, time, tone_of(left, q.low_left, q.hot_left), a11y)
+                    let (figure, note) = headline(l, q.mode);
+                    let reset = reset_phrase(l, q.now, q.timers);
+                    let detail = if used_up(l) {
+                        match l.resets_at {
+                            Some(t) => format!("{} · back in {}", l.label, format::duration((t - q.now).max(0))),
+                            None => format!("{} · used up", l.label),
+                        }
+                    } else if reset.is_empty() {
+                        l.label.clone()
+                    } else {
+                        format!("{} · {}", l.label, lower_first(&reset))
+                    };
+                    (bar_fill(left, q.mode), figure, note, detail, tone_of(left, q.low_left, q.hot_left))
                 }
-                None => (0.0, String::new(), 0, format!("{name}: no current limit, refresh to update")),
+                None => (0.0, "—".into(), String::new(), "Window ended · updating".into(), 0),
             };
-            // News only: most rows say nothing here.
-            let (status, status_tone) = if tightest.is_some_and(used_up) {
+            // The words, so colour is never the only cue.
+            let (word, status_tone) = if tightest.is_some_and(used_up) {
                 ("Used up", 2)
             } else if tone == 2 {
                 ("Almost gone", 2)
@@ -362,15 +481,29 @@ pub fn provider_rows(snap: &Snapshot, enabled: &[String], q: &HomeQuery) -> Vec<
             } else {
                 ("", 0)
             };
-            if !status.is_empty() {
-                a11y = format!("{a11y}. {status}");
+            let group = group_of(id, p, q);
+            // The figure already says how much is left, in words, and the
+            // section headings say Running out and Used up. Older data is the
+            // one thing nothing else on the row says.
+            let status = if status_tone == 0 { word } else { "" };
+            let mut a11y = format!("{name}, {detail}, {figure} {figure_note}").trim_end().to_string();
+            if !word.is_empty() {
+                a11y = format!("{a11y}. {word}");
             }
+            let plan = p.limits.iter().find_map(|l| l.account_label.clone()).unwrap_or_default();
             Some(ProviderRow {
+                id: id.clone(),
+                plan,
+                group,
+                pinned: q.pinned.iter().any(|x| x == id),
+                beta: quota_core::providers::is_beta(id),
                 logo: logo_for(id),
                 initial: initial(name),
                 name: name.to_string(),
                 fill,
-                time,
+                figure,
+                figure_note,
+                detail,
                 tone,
                 status: status.into(),
                 status_tone,
@@ -383,7 +516,7 @@ pub fn provider_rows(snap: &Snapshot, enabled: &[String], q: &HomeQuery) -> Vec<
 // ---------------------------------------------------------------------------
 // Add account
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct Connector {
     pub id: &'static str,
     pub logo: Logo,
@@ -394,20 +527,66 @@ pub struct Connector {
     pub state: String,
     pub how: String,
     pub connected: bool,
-    /// Words for the sign-in link, e.g. "Sign in at claude.ai/login".
+    /// Words for the web link, e.g. "Open claude.ai". Short: it shares a row with Disconnect.
     pub link_label: String,
     /// Official sign-in page. Empty when this provider has none.
     pub link_url: String,
+    /// The user chose Connect: Quota may read this sign-in.
+    pub enabled: bool,
+    /// A sign-in was found on this PC (file exists; not read).
+    pub found: bool,
+    /// "Sign in with Claude Code": runs the tool's own login in a terminal.
+    /// Empty when the tool has no login command or it is not installed.
+    pub sign_in_label: String,
+    pub beta: bool,
+}
+
+/// Each tool's own login command, run in a terminal when the user asks.
+/// The tool signs in (or renews an expired sign-in) itself; Quota never
+/// writes a token. Copilot and OpenRouter have no such command.
+const SIGN_IN: &[(&str, &str, &str, &[&str])] = &[
+    ("claude", "Sign in with Claude Code", "claude", &[]),
+    ("codex", "Sign in with Codex", "codex", &["login"]),
+    ("grok", "Sign in with Grok CLI", "grok", &["login"]),
+    ("gemini", "Sign in with Gemini CLI", "gemini", &[]),
+    ("opencode", "Sign in with OpenCode", "opencode", &["auth", "login"]),
+    ("commandcode", "Sign in with Command Code", "cmd", &["login"]),
+];
+
+/// `(program, args)` for a provider's login command.
+pub fn sign_in_command(id: &str) -> Option<(&'static str, &'static [&'static str])> {
+    SIGN_IN.iter().find(|s| s.0 == id).map(|s| (s.2, s.3))
+}
+
+/// What Quota may check on this PC without reading a sign-in:
+/// whether one exists, and whether a program is installed.
+pub struct Probe<'a> {
+    pub found: &'a dyn Fn(&str) -> bool,
+    pub installed: &'a dyn Fn(&str) -> bool,
+}
+
+fn never(_: &str) -> bool {
+    false
+}
+
+impl Probe<'static> {
+    /// For callers that only need states and hints, not the Connect page.
+    pub const NONE: Probe<'static> = Probe { found: &never, installed: &never };
 }
 
 /// Official account pages. Each one is the provider's own site. Opening it
 /// does not sign Quota in; Quota still only reads the sign-in that tool saves.
 const ACCOUNT_LINKS: &[(&str, &str, &str)] = &[
-    ("claude", "Sign in at claude.ai/login", "https://claude.ai/login"),
-    ("codex", "Sign in at chatgpt.com", "https://chatgpt.com/"),
-    ("cursor", "Sign in at cursor.com", "https://cursor.com/"),
-    ("copilot", "Sign in at github.com/login", "https://github.com/login"),
-    ("openrouter", "Open openrouter.ai/keys", "https://openrouter.ai/keys"),
+    ("claude", "Open claude.ai", "https://claude.ai/login"),
+    ("codex", "Open chatgpt.com", "https://chatgpt.com/"),
+    ("copilot", "Open github.com", "https://github.com/login"),
+    ("grok", "Open grok.com", "https://grok.com/"),
+    ("openrouter", "Get a key at openrouter.ai/keys", "https://openrouter.ai/keys"),
+    ("zai", "Get a key at z.ai", "https://z.ai/manage-apikey/apikey-list"),
+    ("kimi-code", "Open kimi.com", "https://www.kimi.com/code"),
+    ("minimax", "Get a key at minimax.io", "https://platform.minimax.io/user-center/basic-information/interface-key"),
+    ("deepseek", "Get a key at deepseek.com", "https://platform.deepseek.com/api_keys"),
+    ("kimi", "Get a key at platform.kimi.ai", "https://platform.kimi.ai/console/api-keys"),
 ];
 
 fn account_link(id: &str) -> (String, String) {
@@ -429,8 +608,8 @@ fn connector_how(id: &str, name: &str, p: Option<&quota_core::snapshot::Provider
         return default.to_string();
     };
     if !p.is_unavailable() {
-        return if id == "openrouter" {
-            "Using your OpenRouter API key on this PC.".into()
+        return if matches!(id, "openrouter" | "zai" | "deepseek" | "kimi" | "minimax" | "kimi-code") {
+            format!("Using your {name} API key on this PC.")
         } else {
             format!("Using your {name} sign-in on this PC.")
         };
@@ -440,13 +619,13 @@ fn connector_how(id: &str, name: &str, p: Option<&quota_core::snapshot::Provider
     };
     match e.kind.as_str() {
         "not_configured" => default.to_string(),
+        "auth" if sign_in_command(id).is_some() => {
+            format!("Your {name} sign-in expired. Sign in with {name} to renew it, then choose Check again.")
+        }
         "auth" => format!("Sign-in expired. Sign in again in {name}, then choose Check again."),
         // "Refresh" is the footer button's exact label.
         "network" => "Check your connection, then choose Refresh.".into(),
-        "unavailable" if e.message.to_lowercase().contains("encrypt") => {
-            "Cursor encrypts its sign-in, so Quota can't read it.".into()
-        }
-        "unavailable" if e.message.to_lowercase().contains("plan") => {
+        "unavailable" if id == "copilot" && e.message.to_lowercase().contains("plan") => {
             "This GitHub account has no Copilot plan.".into()
         }
         _ => output::sentence_case(&e.message),
@@ -456,30 +635,62 @@ fn connector_how(id: &str, name: &str, p: Option<&quota_core::snapshot::Provider
 /// Every provider Quota can meter, with its state from the last refresh
 /// and how to connect it. Quota has no login of its own: connecting means
 /// signing in to the tool, whose saved sign-in Quota then reads.
-/// `enabled`: the providers turned on in Settings (None = all of them).
-pub fn connectors(snap: &Snapshot, enabled: Option<&[String]>) -> Vec<Connector> {
-    const LIST: [(&str, &str, &str); 5] = [
+/// `enabled`: the providers the user chose to connect (None = all of them).
+/// A provider not connected is never read: only `probe` looks at it.
+pub fn connectors(snap: &Snapshot, enabled: Option<&[String]>, probe: &Probe) -> Vec<Connector> {
+    let fixed = [
         ("claude", "Claude Code", "Run `claude` in a terminal and sign in."),
         ("codex", "Codex", "Run `codex login` in a terminal."),
-        ("cursor", "Cursor", "Sign in inside Cursor."),
         ("copilot", "GitHub Copilot", "Sign in to GitHub Copilot in your editor."),
+        ("grok", "Grok", "Run `grok login` in a terminal."),
         ("openrouter", "OpenRouter", "Set OPENROUTER_API_KEY, or sign in to OpenRouter in OpenCode."),
+        ("gemini", "Gemini CLI", "Run `gemini` in a terminal and sign in."),
+        ("opencode", "OpenCode Go", "Run `opencode auth login`, or set OPENCODE_API_KEY."),
     ];
-    LIST.iter()
+    let keyed = quota_core::providers::keyed::ALL.iter().map(|k| {
+        let how = match k.file {
+            Some(_) => format!("Sign in with Command Code, or set {}.", k.env[0]),
+            None => format!("Set {} to your {} API key, then restart Quota.", k.env[0], k.name),
+        };
+        (k.id, k.name, how)
+    });
+    let list: Vec<(&str, &str, String)> =
+        fixed.into_iter().map(|(id, name, how)| (id, name, how.to_string())).chain(keyed).collect();
+    list.iter()
         .map(|(id, name, how)| {
+            let how = how.as_str();
             let (link_label, link_url) = account_link(id);
+            let found = (probe.found)(id);
+            let sign_in = sign_in_command(id)
+                .filter(|(program, _)| (probe.installed)(program))
+                .and_then(|_| SIGN_IN.iter().find(|s| s.0 == *id))
+                .map(|s| s.1.to_string())
+                .unwrap_or_default();
             if enabled.is_some_and(|e| !e.iter().any(|x| x == id)) {
+                let (state, how) = if found {
+                    let what = if matches!(*id, "openrouter" | "zai" | "deepseek" | "kimi" | "minimax" | "kimi-code") { "API key" } else { "sign-in" };
+                    (
+                        "Ready to connect".to_string(),
+                        format!("Found your {name} {what} on this PC. Connect lets Quota read it to check your limits. Quota never changes it."),
+                    )
+                } else {
+                    ("Not signed in".to_string(), format!("{how} Then choose Connect."))
+                };
                 return Connector {
                     id,
                     logo: logo_for(id),
                     initial: initial(name),
                     name: (*name).to_string(),
                     label: popup_name(id).to_string(),
-                    state: "Turned off".into(),
-                    how: "Turn it on in Settings.".into(),
+                    state,
+                    how: how.replace('`', ""),
                     connected: false,
                     link_label,
                     link_url,
+                    enabled: false,
+                    found,
+                    sign_in_label: if found { String::new() } else { sign_in },
+                    beta: quota_core::providers::is_beta(id),
                 };
             }
             let p = snap.provider(id);
@@ -494,7 +705,9 @@ pub fn connectors(snap: &Snapshot, enabled: Option<&[String]>) -> Vec<Connector>
                     _ => "Not available".into(),
                 },
             };
-            let how = connector_how(id, name, p, how);
+            let how = connector_how(id, name, p, how).replace('`', "");
+            // Renewing is the tool's job: offer its login when Quota can't use the sign-in.
+            let needs_sign_in = p.and_then(|p| p.error.as_ref()).is_some_and(|e| matches!(e.kind.as_str(), "auth" | "not_configured"));
             Connector {
                 id,
                 logo: logo_for(id),
@@ -506,6 +719,10 @@ pub fn connectors(snap: &Snapshot, enabled: Option<&[String]>) -> Vec<Connector>
                 connected,
                 link_label,
                 link_url,
+                enabled: true,
+                found,
+                sign_in_label: if needs_sign_in { sign_in } else { String::new() },
+                beta: quota_core::providers::is_beta(id),
             }
         })
         .collect()
@@ -547,7 +764,7 @@ pub struct ProviderToggle {
 
 /// One row per supported provider for the Settings page.
 pub fn provider_toggles(snap: &Snapshot, enabled: &[String]) -> Vec<ProviderToggle> {
-    connectors(snap, Some(enabled))
+    connectors(snap, Some(enabled), &Probe::NONE)
         .into_iter()
         .map(|c| {
             let on = enabled.iter().any(|e| e == c.id);
@@ -603,7 +820,7 @@ mod tests {
             H,
         );
         s.apply("codex", "Codex", Ok(vec![limit("codex", "Monthly", 18.0, Some(-17 * H), Some(83 * H))]), H);
-        s.apply("cursor", "Cursor", Err(ProviderError::Unavailable("token is encrypted".into())), H);
+        s.apply("grok", "Grok", Err(ProviderError::Unavailable("Grok doesn't share plan usage on Windows yet".into())), H);
         s
     }
 
@@ -613,70 +830,116 @@ mod tests {
 
     #[test]
     fn footer_and_welcome() {
-        assert_eq!(footer(0, false, Some(300)), "Next update in 5m");
-        assert_eq!(footer(0, true, Some(300)), "Updating…");
-        assert_eq!(footer(0, false, None), "Paused");
+        assert_eq!(footer(1000, false, Some(1300), 0), "Not checked yet · next in 5m");
+        assert_eq!(footer(1000, false, Some(1300), 990), "Updated just now · next in 5m");
+        assert_eq!(footer(1000, false, Some(1180), 880), "Updated 2m ago · next in 3m");
+        assert_eq!(footer(1000, true, Some(1300), 880), "Updating…");
+        assert_eq!(footer(1000, false, None, 880), "Updated 2m ago · paused");
         assert!(!is_welcome(&sample()));
-        assert!(!is_welcome(&Snapshot::default()), "not before the first check");
+        assert!(is_welcome(&Snapshot::default()), "a new install has not connected anything");
         let mut none = Snapshot::default();
-        none.apply("cursor", "Cursor", Err(ProviderError::Unavailable("x".into())), H);
+        none.apply("grok", "Grok", Err(ProviderError::Unavailable("x".into())), H);
         assert!(is_welcome(&none));
-        assert_eq!(logo_for("grok"), Logo::None);
+        assert_eq!(logo_for("grok"), Logo::Grok);
         assert_eq!(initial("Grok"), "G");
     }
 
     #[test]
     fn connector_states() {
-        let c = connectors(&sample(), None);
-        assert_eq!(c.len(), 5);
+        let yes = |_: &str| true;
+        let c = connectors(&sample(), None, &Probe { found: &yes, installed: &yes });
+        assert_eq!(c.len(), quota_core::providers::ALL_IDS.len());
         assert_eq!((c[0].name.as_str(), c[0].state.as_str(), c[0].connected), ("Claude Code", "Connected", true));
         assert!(c[0].how.starts_with("Using your Claude Code sign-in"));
         assert_eq!(c[0].link_url, "https://claude.ai/login");
-        assert_eq!(c[0].link_label, "Sign in at claude.ai/login");
+        assert_eq!(c[0].link_label, "Open claude.ai");
         assert!(is_account_link(&c[0].link_url));
         assert!(!is_account_link("https://example.com"));
-        assert_eq!((c[2].name.as_str(), c[2].state.as_str()), ("Cursor", "Not available"));
-        assert_eq!(c[2].link_url, "https://cursor.com/");
-        assert_eq!(c[3].state, "Not checked yet", "Copilot is not in the sample snapshot");
-        assert!(c[2].how.contains("encrypt"), "Cursor encryption gets a plain next step: {}", c[2].how);
+        assert_eq!((c[2].name.as_str(), c[2].state.as_str()), ("GitHub Copilot", "Not checked yet"));
+        assert_eq!((c[3].name.as_str(), c[3].state.as_str()), ("Grok", "Not available"));
+        assert_eq!(c[3].link_url, "https://grok.com/");
+        assert!(is_account_link(&c[3].link_url));
+        assert!(c[3].how.contains("plan usage"), "Grok says why: {}", c[3].how);
+    }
+
+    #[test]
+    fn nothing_is_read_before_connect() {
+        let no = |_: &str| false;
+        let yes = |_: &str| true;
+        let claude_only = |id: &str| id == "claude";
+        let none: Vec<String> = Vec::new();
+        let c = connectors(&Snapshot::default(), Some(&none), &Probe { found: &claude_only, installed: &yes });
+        assert!(c.iter().all(|c| !c.enabled && !c.connected));
+        assert_eq!(c[0].state, "Ready to connect");
+        assert!(c[0].how.contains("Connect lets Quota read it"));
+        assert_eq!(c[0].sign_in_label, "", "found: no need to sign in");
+        assert_eq!((c[1].state.as_str(), c[1].sign_in_label.as_str()), ("Not signed in", "Sign in with Codex"));
+        assert_eq!(c[2].sign_in_label, "", "Copilot has no login command");
+        let c = connectors(&Snapshot::default(), Some(&none), &Probe { found: &no, installed: &no });
+        assert_eq!(c[1].sign_in_label, "", "Codex not installed: no button");
+        assert_eq!(sign_in_command("grok"), Some(("grok", &["login"][..])));
+    }
+
+    #[test]
+    fn home_sections_pinned_running_out_on_track_used_up() {
+        let mut snap = Snapshot::default();
+        for (id, name, used) in [("claude", "Claude Code", 10.0), ("codex", "Codex", 80.0), ("copilot", "GitHub Copilot", 100.0), ("grok", "Grok", 40.0)] {
+            snap.apply(id, name, Ok(vec![limit(id, "Weekly", used, Some(0), Some(7 * 24 * H))]), H);
+        }
+        let enabled = ids(&["claude", "codex", "copilot", "grok"]);
+        let pinned = ids(&["grok"]);
+        let q = HomeQuery { pinned: &pinned, ..query() };
+        // Pinned first, then running out (20% left), then on track, then used up.
+        assert_eq!(home_order(&snap, &enabled, &q), vec!["grok", "codex", "claude", "copilot"]);
+        let rows = provider_rows(&snap, &home_order(&snap, &enabled, &q), &q);
+        let groups: Vec<_> = rows.iter().map(|r| (r.id.as_str(), r.group)).collect();
+        assert_eq!(groups, vec![("grok", 0), ("codex", 1), ("claude", 2), ("copilot", 3)]);
+        assert!(rows[0].pinned && !rows[1].pinned);
+        assert_eq!(rows[2].plan, "Pro");
+        assert_eq!((rows[3].status.as_str(), rows[3].status_tone), ("", 2), "the Used up heading says it");
+        assert!(rows[3].a11y.ends_with(". Used up"));
     }
 
     #[test]
     fn settings_rows() {
-        let on = ids(&["claude", "cursor"]);
+        let on = ids(&["claude", "grok"]);
         let t = provider_toggles(&sample(), &on);
-        assert_eq!(t.len(), 5);
+        assert_eq!(t.len(), quota_core::providers::ALL_IDS.len(), "one row per provider");
         assert_eq!((t[0].name.as_str(), t[0].state.as_str(), t[0].enabled), ("Claude Code", "Connected", true));
         assert_eq!((t[1].state.as_str(), t[1].enabled), ("Off", false));
-        assert_eq!(t[2].state, "Not available", "Cursor is on but unusable");
-        assert_eq!(toggled(&on, "codex"), vec!["claude", "codex", "cursor"], "canonical order");
-        assert_eq!(toggled(&on, "claude"), vec!["cursor"]);
+        assert_eq!(t[3].state, "Not available", "Grok is on but unusable");
+        assert_eq!(toggled(&on, "codex"), vec!["claude", "codex", "grok"], "canonical order");
+        assert_eq!(toggled(&on, "claude"), vec!["grok"]);
         assert_eq!(poll_choice(300), (1, String::new()));
         assert_eq!(poll_choice(240).0, -1);
         assert!(poll_choice(240).1.contains("4m"));
     }
 
     fn query<'a>() -> HomeQuery<'a> {
-        HomeQuery { now: H, stale_after: 360, mode: LEFT, timers: REL, low_left: 30.0, hot_left: 10.0, report: None }
+        HomeQuery { now: H, stale_after: 360, mode: LEFT, timers: REL, low_left: 30.0, hot_left: 10.0, report: None, pinned: &[] }
     }
 
     #[test]
     fn home_pages_follow_the_menu() {
-        let enabled = ids(&["codex", "claude", "cursor"]);
+        let enabled = ids(&["codex", "claude", "grok"]);
         let cards = usage_cards(&sample(), &enabled, &query());
-        assert_eq!(cards.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["ChatGPT", "Claude", "Cursor"]);
+        assert_eq!(cards.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["ChatGPT", "Claude", "Grok"]);
         assert!(cards[0].connected && cards[0].lines[0].header == "Pro");
         assert_eq!(cards[0].lines[0].amount, "82% left");
-        assert!((cards[0].lines[0].fill - 0.18).abs() < 1e-6, "a bar shows what is used");
+        assert!((cards[0].lines[0].fill - 0.82).abs() < 1e-6, "the bar shows what is left, like the words");
         assert_eq!(cards[0].lines[0].tone, 0);
         assert_eq!((cards[1].lines[0].label.as_str(), cards[1].lines[0].amount.as_str(), cards[1].lines[1].header.as_str()), ("Session", "50% left", ""));
         assert_eq!(cards[1].lines[1].amount, "80% left");
-        assert!(!cards[2].connected && cards[2].error == "Token is encrypted");
+        assert!(!cards[2].connected && cards[2].error == "Grok doesn't share plan usage on Windows yet");
         assert!(!show_empty(&cards));
         assert!(show_empty(&usage_cards(&Snapshot::default(), &enabled, &query())));
+        // Not checked yet is not a problem; a tool that failed is.
+        assert_eq!(offline_title(&usage_cards(&Snapshot::default(), &enabled, &query())), "Checking");
+        let off: Vec<_> = cards.iter().filter(|c| !c.connected).cloned().collect();
+        assert_eq!(offline_title(&off), "Needs attention");
         assert_eq!(level_bands(&[30.0, 10.0]), (30.0, 10.0));
         assert_eq!(level_bands(&[]), (30.0, 10.0));
-        // Used mode changes the words; the bar shows what is used either way.
+        // Used mode changes the words and the bar together.
         let mut used = query();
         used.mode = UsageMode::Used;
         let weekly = &usage_cards(&sample(), &ids(&["claude"]), &used)[0].lines[1];
@@ -689,17 +952,19 @@ mod tests {
     }
 
     #[test]
-    fn home_rows_show_the_tightest_limit_used() {
-        let enabled = ids(&["codex", "claude", "cursor"]);
+    fn home_rows_show_the_tightest_limit() {
+        let enabled = ids(&["codex", "claude", "grok"]);
         let rows = provider_rows(&sample(), &enabled, &query());
-        // Cursor is not connected: no row. Same order and count as the connected cards.
+        // Grok is not connected: no row. Same order and count as the connected cards.
         assert_eq!(rows.iter().map(|r| r.name.as_str()).collect::<Vec<_>>(), ["ChatGPT", "Claude"]);
         let cards = usage_cards(&sample(), &enabled, &query());
         assert_eq!(cards.iter().filter(|c| c.connected).count(), rows.len());
-        // Claude: Session is 50% used (tighter than Weekly at 20%), resets at 5h, now is 1h.
+        // Claude: Session is 50% left (tighter than Weekly at 80%), resets at 5h, now is 1h.
         assert!((rows[1].fill - 0.5).abs() < 1e-6);
-        assert_eq!((rows[1].time.as_str(), rows[1].tone), ("4h 0m", 0));
-        assert!(rows[1].a11y.contains("Session: 50% used, resets in 4h 0m"), "{}", rows[1].a11y);
+        // The headline is the number; the line under the name says which limit and when.
+        assert_eq!((rows[1].figure.as_str(), rows[1].figure_note.as_str(), rows[1].tone), ("50%", "left", 0));
+        assert_eq!(rows[1].detail, "Session · resets in 4h 0m");
+        assert_eq!(rows[1].a11y, "Claude, Session · resets in 4h 0m, 50% left");
         assert_eq!(rows[1].status, "", "nothing to report: no status word");
         // 89% used: orange. 95% used: red.
         let mut snap = Snapshot::default();
@@ -707,17 +972,36 @@ mod tests {
         snap.apply("claude", "Claude Code", Ok(vec![limit("claude", "Weekly", 95.0, Some(0), None)]), H);
         let rows = provider_rows(&snap, &ids(&["codex", "claude"]), &query());
         assert_eq!((rows[0].tone, rows[1].tone), (1, 2));
-        assert_eq!((rows[0].status.as_str(), rows[0].status_tone), ("Running low", 1));
-        assert_eq!((rows[1].status.as_str(), rows[1].status_tone), ("Almost gone", 2));
+        // Under the "Running out" heading the word would repeat it; the reader still hears it.
+        assert_eq!((rows[0].status.as_str(), rows[0].status_tone), ("", 1));
+        assert!(rows[0].a11y.ends_with(". Running low"), "{}", rows[0].a11y);
+        let pinned = ids(&["codex"]);
+        let pq = HomeQuery { pinned: &pinned, ..query() };
+        let p = &provider_rows(&snap, &ids(&["codex"]), &pq)[0];
+        assert_eq!((p.status.as_str(), p.figure.as_str()), ("", "11%"), "pinned: the figure says it");
+        // A bar of what is left: 11% left fills 11%, 5% left fills 5%.
+        assert!((rows[0].fill - 0.11).abs() < 1e-6 && (rows[1].fill - 0.05).abs() < 1e-6);
+        let mut used = query();
+        used.mode = UsageMode::Used;
+        assert!((provider_rows(&snap, &ids(&["codex"]), &used)[0].fill - 0.89).abs() < 1e-6);
+        assert_eq!(rows[1].status_tone, 2);
+        assert_eq!(rows[1].figure, "5%");
         let mut gone = Snapshot::default();
         gone.apply("codex", "Codex", Ok(vec![limit("codex", "Monthly", 100.0, Some(0), Some(100 * H))]), H);
-        assert_eq!(provider_rows(&gone, &ids(&["codex"]), &query())[0].status, "Used up");
-        assert_eq!(rows[1].time, "", "no reset date: no time");
-        // Every window ended: an empty bar and no time.
+        let g = &provider_rows(&gone, &ids(&["codex"]), &query())[0];
+        assert_eq!((g.group, g.figure.as_str(), g.detail.as_str()), (3, "0%", "Monthly · back in 4d 3h"));
+        assert_eq!(rows[1].detail, "Weekly", "no reset date: just the limit's name");
+        // Every window ended: no number to show, and it says why.
         let mut ended = Snapshot::default();
         ended.apply("codex", "Codex", Ok(vec![limit("codex", "Monthly", 40.0, Some(-10 * H), Some(0))]), H);
         let row = &provider_rows(&ended, &ids(&["codex"]), &query())[0];
-        assert_eq!((row.fill, row.time.as_str()), (0.0, ""));
+        assert_eq!((row.fill, row.figure.as_str(), row.detail.as_str()), (0.0, "—", "Window ended · updating"));
+        // Dollars keep their unit as the headline.
+        let usd = Limit { unit: Unit::Usd, limit: 20.0, used: 5.0, ..limit("openrouter", "Credits", 0.0, None, Some(10 * H)) };
+        let mut snap = Snapshot::default();
+        snap.apply("openrouter", "OpenRouter", Ok(vec![usd]), H);
+        let r = &provider_rows(&snap, &ids(&["openrouter"]), &query())[0];
+        assert_eq!((r.figure.as_str(), r.figure_note.as_str()), ("$15.00", "left"));
     }
 
     #[test]

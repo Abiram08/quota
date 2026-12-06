@@ -1,0 +1,43 @@
+// First run: the Quota mark, name, version and what it does, as in About.
+// Get started hands off to Add account. It waits for the click; nothing is
+// read yet.
+import { Theme, Motion } from "../theme.slint";
+import { Button } from "../components/controls.slint";
+import { BrandBlock } from "../components/brand.slint";
+
+export component IntroPage inherits VerticalLayout {
+    callback finished();
+    in property <bool> active: false;
+    in property <string> version;
+    padding: Theme.space-24;
+    // As in About: 24 between the words and the button.
+    spacing: Theme.space-24;
+    min-height: Theme.row-height * 7;
+    alignment: center;
+
+    // The off-screen preview: shown at once, never mid-fade.
+    in property <bool> still: false;
+    property <bool> in: root.still;
+    Timer {
+        interval: 16ms;
+        running: root.active && !root.in;
+        triggered => { root.in = true; }
+    }
+
+    // The same block as About, with Get started in place of its buttons.
+    BrandBlock {
+        version: root.version;
+        opacity: root.in ? 1 : 0;
+        animate opacity { duration: Theme.motion-onboarding; easing: Motion.ease-out; }
+    }
+    HorizontalLayout {
+        alignment: center;
+        opacity: root.in ? 1 : 0;
+        animate opacity { duration: Theme.motion-onboarding; easing: Motion.ease-out; }
+        Button {
+            text: "Get started";
+            primary: true;
+            clicked => { root.finished(); }
+        }
+    }
+}

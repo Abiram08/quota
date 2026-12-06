@@ -1,14 +1,15 @@
 // Add account. Quota has no login of its own: each row is a tool whose
-// sign-in Quota reads. A row opens to say how to sign in to that tool.
+// sign-in Quota reads, only after the user chooses Connect. A row opens to
+// say what Quota found, with Connect, Disconnect, or the tool's own login.
 //
 // Grid (theme.slint): the same header as Settings (back button on the
 // gutter, title 8px after it), a card of 44px rows, and the status and the
 // one action on the last line. Only the list scrolls when the window is
 // short, so the action always stays on screen.
 
-import { Theme } from "../theme.slint";
+import { Theme, Motion } from "../theme.slint";
 import { LogoGlyph, Brand } from "../components/logo.slint";
-import { Button, Card, Divider, PageHeader } from "../components/controls.slint";
+import { Button, Card, Chip, Divider, PageHeader } from "../components/controls.slint";
 import { ConnectorData } from "../model.slint";
 
 component ProviderChoice inherits Rectangle {
@@ -16,6 +17,9 @@ component ProviderChoice inherits Rectangle {
     in property <bool> open: false;
     callback toggled();
     callback open-link(string);
+    callback connect();
+    callback disconnect();
+    callback sign-in();
     VerticalLayout {
         // Only the header toggles. The sign-in link below has its own click.
         // An explicit 44px row: a Rectangle does not take its height from
@@ -49,6 +53,7 @@ component ProviderChoice inherits Rectangle {
                     vertical-alignment: center;
                     horizontal-stretch: 1;
                 }
+                if root.c.beta: Chip { text: "Beta"; }
                 Text {
                     text: root.c.state;
                     color: Theme.text-secondary;
@@ -82,14 +87,30 @@ component ProviderChoice inherits Rectangle {
                 font-size: Theme.font-meta;
                 wrap: word-wrap;
             }
-            // The page's one button style, outlined, with an arrow that says
-            // it leaves for the browser. It starts on the note's edge.
-            if root.c.link-url != "": HorizontalLayout {
+            // Actions start on the note's edge. Connect is the one filled
+            // button; the tool's login comes first when there is nothing to
+            // connect yet; the web page (arrow: leaves for the browser) only
+            // when the tool has no login command.
+            HorizontalLayout {
                 alignment: start;
-                Button {
+                spacing: Theme.space-8;
+                if !root.c.enabled && root.c.found: Button {
+                    text: "Connect";
+                    primary: true;
+                    clicked => { root.connect(); }
+                }
+                if root.c.sign-in-label != "": Button {
+                    text: root.c.sign-in-label;
+                    clicked => { root.sign-in(); }
+                }
+                if root.c.sign-in-label == "" && root.c.link-url != "" && !root.c.connected && !(!root.c.enabled && root.c.found): Button {
                     text: root.c.link-label;
                     icon: @image-url("../icons/lucide-arrow-up-right.svg");
                     clicked => { root.open-link(root.c.link-url); }
+                }
+                if root.c.enabled: Button {
+                    text: "Disconnect";
+                    clicked => { root.disconnect(); }
                 }
             }
         }
@@ -100,6 +121,15 @@ export component ConnectPage inherits VerticalLayout {
     in property <[ConnectorData]> connectors;
     // First run: nothing is connected yet.
     in property <bool> welcome: false;
+    // Stagger provider rows after the intro hands off here.
+    in property <bool> stage-rows: false;
+    property <bool> rows-in: false;
+    changed stage-rows => { if root.stage-rows { root.rows-in = false; } }
+    Timer {
+        interval: 16ms;
+        running: root.stage-rows && !root.rows-in;
+        triggered => { root.rows-in = true; }
+    }
     // "2 of 5 connected"
     in property <string> summary;
     // Work-area height. The list gives up space so the action stays visible.
@@ -109,13 +139,16 @@ export component ConnectPage inherits VerticalLayout {
     callback check-again();
     callback done();
     callback open-link(string);
+    callback connect-provider(string);
+    callback disconnect-provider(string);
+    callback sign-in(string);
     padding: Theme.gutter;
     spacing: Theme.space-16;
 
     header := PageHeader {
         title: "Add account";
         // One line: a wrapped subtitle is measured short and runs under the list.
-        subtitle: "Quota reads the sign-ins already on this PC.";
+        subtitle: "Quota reads a sign-in only after you choose Connect.";
         back-clicked => { root.done(); }
     }
 
@@ -135,10 +168,19 @@ export component ConnectPage inherits VerticalLayout {
                     for c[i] in root.connectors: VerticalLayout {
                         if i > 0: Divider { inset: Theme.gutter + Theme.icon + Theme.space-12; }
                         ProviderChoice {
+                            opacity: !root.stage-rows || root.rows-in ? 1 : 0;
+                            animate opacity {
+                                duration: Theme.motion-onboarding;
+                                easing: Motion.ease-out;
+                                delay: root.rows-in ? i * 45ms : 0ms;
+                            }
                             c: c;
                             open: root.open-row == i;
                             toggled => { root.open-row = root.open-row == i ? -1 : i; }
                             open-link(url) => { root.open-link(url); }
+                            connect => { root.connect-provider(c.id); }
+                            disconnect => { root.disconnect-provider(c.id); }
+                            sign-in => { root.sign-in(c.id); }
                         }
                     }
                 }
@@ -159,8 +201,14 @@ export component ConnectPage inherits VerticalLayout {
         }
         Button {
             text: "Check again";
-            primary: true;
+            primary: root.welcome;
             clicked => { root.check-again(); }
+        }
+        // The way forward once something is connected.
+        if !root.welcome: Button {
+            text: "Done";
+            primary: true;
+            clicked => { root.done(); }
         }
     }
 }

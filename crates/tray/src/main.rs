@@ -48,17 +48,20 @@ use windows_sys::Win32::UI::Shell::{
     NIM_ADD, NIM_DELETE, NIM_MODIFY, NIM_SETVERSION, NINF_KEY, NIN_SELECT, NOTIFYICONDATAW, NOTIFYICON_VERSION_4,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu, DestroyWindow,
-    GetCursorPos, KillTimer, PostMessageW, RegisterClassW, RegisterWindowMessageW,
+    AllowSetForegroundWindow, AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu,
+    DestroyWindow, FindWindowW, GetCursorPos, KillTimer, PostMessageW, RegisterClassW, RegisterWindowMessageW,
     SetForegroundWindow, SetTimer, TrackPopupMenu, MF_CHECKED, MF_GRAYED, MF_POPUP, MF_SEPARATOR, MF_STRING,
     SM_CXSMICON, TPM_BOTTOMALIGN, TPM_RETURNCMD, TPM_RIGHTBUTTON, WM_APP, WM_COMMAND, WM_CONTEXTMENU,
     WM_DESTROY, WM_NULL, WM_SETTINGCHANGE, WM_TIMER, WNDCLASSW, WS_OVERLAPPED,
 };
 
 const WM_TRAY: u32 = WM_APP + 1;
+/// Sent by a second `quota-tray --open` (the Start menu and desktop
+/// shortcuts) to the running copy: open the window.
+const WM_OPEN: u32 = WM_APP + 3;
 const WM_RESULTS: u32 = WM_APP + 2;
 const TIMER_ID: usize = 1;
-const ICON_UID: u32 = 1;
+pub(crate) const ICON_UID: u32 = 1;
 /// Keyboard activation of the icon (`NIN_SELECT | NINF_KEY`); not exported by windows-sys.
 const NIN_KEYSELECT: u32 = NIN_SELECT | NINF_KEY;
 
@@ -187,6 +190,60 @@ pub(crate) fn toggle_provider(id: &str) {
     popup::refresh();
 }
 
+/// Pins a provider to the top of the home, or unpins it.
+pub(crate) fn toggle_pin(id: &str) {
+    let mut list = config().pinned_providers;
+    match list.iter().position(|p| p == id) {
+        Some(i) => {
+            list.remove(i);
+        }
+        None => list.push(id.to_string()),
+    }
+    let value = quota_core::config::toml_string_list(&list);
+    if Config::save_value(None, "pinned_providers", &value).is_err() {
+        return;
+    }
+    with_app(|a| a.cfg.pinned_providers = list);
+    popup::refresh();
+}
+
+/// Connect (`on`) or Disconnect one provider. Quota reads a sign-in only
+/// while its provider is connected.
+pub(crate) fn set_connected(id: &str, on: bool) {
+    if config().enabled_providers.iter().any(|e| e == id) != on {
+        toggle_provider(id);
+    }
+}
+
+/// Runs a tool's own login (`claude`, `codex login`, `grok login`) in a new
+/// terminal, from the user's home folder. The tool signs in or renews its
+/// sign-in itself; afterwards the user chooses Check again.
+pub(crate) fn run_sign_in(id: &str) {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NEW_CONSOLE: u32 = 0x10;
+    let Some((program, args)) = model::sign_in_command(id) else { return };
+    // The full System32 path, as for Notepad: never a cmd.exe found on the search path.
+    let Some(cmd) = std::env::var_os("SystemRoot")
+        .map(|r| std::path::PathBuf::from(r).join("System32").join("cmd.exe"))
+        .filter(|p| p.is_file())
+    else {
+        return;
+    };
+    let mut c = std::process::Command::new(cmd);
+    c.arg("/k").arg(program).args(args).creation_flags(CREATE_NEW_CONSOLE);
+    if let Some(home) = paths::home() {
+        c.current_dir(home);
+    }
+    let _ = c.spawn();
+}
+
+/// True when `program` (.exe, .cmd or .bat) is on the search path.
+pub(crate) fn on_path(program: &str) -> bool {
+    let Some(path) = std::env::var_os("PATH") else { return false };
+    std::env::split_paths(&path)
+        .any(|dir| ["exe", "cmd", "bat"].iter().any(|ext| dir.join(program).with_extension(ext).is_file()))
+}
+
 /// Opens config.toml in Notepad (created with comments if missing).
 pub(crate) fn open_config() {
     if let Ok(path) = Config::write_default_if_missing() {
@@ -216,7 +273,7 @@ pub(crate) fn poll_secs() -> i64 {
     APP.with(|a| a.try_borrow().ok().and_then(|g| g.as_ref().map(|app| app.cfg.poll_interval_secs as i64))).unwrap_or(180)
 }
 
-/// Closes the app (tray menu or the popup's "..." menu).
+/// Closes the app: the tray icon goes, then the event loop ends.
 pub(crate) fn quit() {
     let hwnd = APP.with(|a| a.try_borrow().ok().and_then(|g| g.as_ref().map(|app| app.hwnd)));
     if let Some(h) = hwnd {
@@ -423,7 +480,9 @@ impl App {
                 let refs: Vec<&dyn quota_core::Provider> = list.iter().map(|b| b.as_ref()).collect();
                 let fetched = refresh::fetch_all(&refs);
                 let tokens = if scan_tokens {
-                    quota_core::tokens::scan(now)
+                    // Only connected tools' logs: nothing is read before Connect.
+                    let on = |id: &str| cfg.enabled_providers.iter().any(|e| e == id);
+                    quota_core::tokens::scan_only(now, on("claude"), on("codex"))
                 } else {
                     keep_tokens
                 };
@@ -501,12 +560,12 @@ fn show_menu(hwnd: HWND) {
         PostMessageW(hwnd, WM_NULL, 0, 0);
         DestroyMenu(menu);
         if cmd > 0 {
-            on_command(hwnd, cmd as usize);
+            on_command(cmd as usize);
         }
     }
 }
 
-fn on_command(hwnd: HWND, cmd: usize) {
+fn on_command(cmd: usize) {
     match cmd {
         CMD_REFRESH => refresh_now(),
         CMD_AUTOSTART => {
@@ -522,9 +581,8 @@ fn on_command(hwnd: HWND, cmd: usize) {
         CMD_THEME_SYSTEM => set_theme(Theme::System),
         CMD_THEME_LIGHT => set_theme(Theme::Light),
         CMD_THEME_DARK => set_theme(Theme::Dark),
-        CMD_QUIT => unsafe {
-            DestroyWindow(hwnd);
-        },
+        // Quitting takes the icon out of the tray, so the popup asks first.
+        CMD_QUIT => popup::ask_quit(),
         _ => {}
     }
 }
@@ -545,6 +603,12 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                     show_menu(hwnd);
                 }
                 _ => {}
+            }
+            0
+        }
+        WM_OPEN => {
+            if !popup::is_open() {
+                popup::open_now();
             }
             0
         }
@@ -578,7 +642,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             DefWindowProcW(hwnd, msg, wp, lp)
         }
         WM_COMMAND => {
-            on_command(hwnd, wp & 0xFFFF);
+            on_command(wp & 0xFFFF);
             0
         }
         WM_DESTROY => {
@@ -622,15 +686,22 @@ fn preview(args: &[String]) -> bool {
     true
 }
 
-/// Slint: winit backend, software renderer. Every popup window is created
-/// without a taskbar button and with Windows 11 rounded corners.
+/// Slint: winit backend, software renderer. Every popup window is a tray
+/// flyout: owned by the hidden tray window, so it has no taskbar button and
+/// no Alt+Tab entry, with Windows 11 rounded corners.
 fn select_backend() -> bool {
     use slint::winit_030::winit::platform::windows::{CornerPreference, WindowAttributesExtWindows};
     slint::BackendSelector::new()
         .backend_name("winit".into())
         .renderer_name("software".into())
         .with_winit_window_attributes_hook(|attrs| {
-            attrs.with_skip_taskbar(true).with_corner_preference(CornerPreference::Round)
+            let attrs = attrs.with_skip_taskbar(true).with_corner_preference(CornerPreference::Round);
+            let owner = main_hwnd();
+            if owner.is_null() {
+                attrs
+            } else {
+                attrs.with_owner_window(owner as _)
+            }
         })
         .select()
         .is_ok()
@@ -663,12 +734,22 @@ fn main() {
     let bench_out = args.iter().position(|a| a == "--bench-popup").map(|i| {
         args.get(i + 1).filter(|a| !a.starts_with("--")).cloned().unwrap_or_else(|| "quota-bench.txt".into())
     });
+    // The shortcuts pass `--open`; autostart at sign-in does not.
+    let open = args.iter().any(|a| a == "--open");
     unsafe {
         if bench_out.is_none() {
             // One instance per user session.
             let name = wide("Local\\quota-tray-single-instance");
             let mutex = CreateMutexW(std::ptr::null(), 0, name.as_ptr());
             if mutex.is_null() || GetLastError() == ERROR_ALREADY_EXISTS {
+                if open {
+                    let running = FindWindowW(wide("quota_tray").as_ptr(), std::ptr::null());
+                    if !running.is_null() {
+                        // Let the running copy bring its window to the front.
+                        AllowSetForegroundWindow(u32::MAX);
+                        PostMessageW(running, WM_OPEN, 0, 0);
+                    }
+                }
                 return;
             }
         }
@@ -703,6 +784,10 @@ fn main() {
             return;
         }
 
+        // A new install connects nothing: each provider waits for Connect.
+        if paths::config_file().is_some_and(|p| !p.exists()) && !popup::onboarding_seen() {
+            let _ = Config::save_value(None, "enabled_providers", "[]");
+        }
         let (cfg, _) = Config::load();
         let mut snapshot = Snapshot::load_or_default();
         snapshot.retain_order(&cfg.enabled_providers);
@@ -734,6 +819,11 @@ fn main() {
             a.update_tray(true);
             a.start_refresh(true); // also arms the timer
         });
+        // A new install opens on Connect an account, not the limits list.
+        crate::popup::open_first_run();
+        if open && !popup::is_open() {
+            popup::open_now();
+        }
 
         // Slint's (winit) loop pumps every message of this thread, so the
         // hidden tray window, its timer and the worker's results all keep
@@ -781,7 +871,7 @@ mod tests {
     fn tooltip_without_data() {
         assert_eq!(tooltip(&Snapshot::default(), 0), "Quota · fetching usage…");
         let mut s = Snapshot::default();
-        s.apply("cursor", "Cursor", Err(ProviderError::Unavailable("x".into())), 0);
+        s.apply("grok", "Grok", Err(ProviderError::Unavailable("x".into())), 0);
         assert_eq!(tooltip(&s, 0), "Quota · no limits (1 unavailable)");
     }
 }

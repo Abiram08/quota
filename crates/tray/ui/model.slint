@@ -33,24 +33,35 @@ export struct UsageCardData {
     lines: [UsageLineData],
 }
 
-// One provider on the home list: its tightest limit as a bar of what is
-// used, and the time until that limit resets.
+// One provider on the home list: its tightest limit as a headline number,
+// a bar of the same number, and which limit it is and when it resets.
 export struct ProviderRowData {
     logo: Logo,
     initial: string,
     name: string,
-    // 0..=1 of the limit that is used.
+    // 0..=1 of the bar: the same number as `figure`.
     fill: float,
-    // "12h 51m". Empty when the limit has no reset date.
-    time: string,
+    // "9%", "$15.00", "—".
+    figure: string,
+    // "left" or "used". Empty with no figure.
+    figure-note: string,
+    // "Monthly · resets in 1d 5h", "Window ended · updating".
+    detail: string,
     // 0 plenty left (green), 1 running low (orange), 2 almost gone (red).
     tone: int,
-    // A word beside the name only when there is news: "Running low",
-    // "Almost gone", "Used up", "Older data". Usually empty.
+    // "Older data" when the last check failed. Usually empty.
     status: string,
     // 0 neutral, 1 orange, 2 red.
     status-tone: int,
     a11y: string,
+    id: string,
+    // "Pro", "Free": the plan, when the provider reports one. Empty otherwise.
+    plan: string,
+    // 0 Pinned, 1 Running out, 2 On track, 3 Used up.
+    group: int,
+    pinned: bool,
+    // Checked against the provider's docs, not a live account yet.
+    beta: bool,
 }
 
 // ---- Settings ----
@@ -79,4 +90,12 @@ export struct ConnectorData {
     link-label: string,
     // The provider's own sign-in page. Empty when there is no page to open.
     link-url: string,
+    id: string,
+    // The user chose Connect. Quota reads no sign-in before that.
+    enabled: bool,
+    // A sign-in exists on this PC (only checked that it exists).
+    found: bool,
+    // "Sign in with Claude Code": runs that tool's login. Empty = none.
+    sign-in-label: string,
+    beta: bool,
 }

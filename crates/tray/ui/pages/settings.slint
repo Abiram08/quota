@@ -113,6 +113,8 @@ export component SettingsPage inherits VerticalLayout {
     in property <int> poll-index;
     in property <string> poll-note;
     in property <[ProviderToggleData]> providers;
+    in property <string> accounts-summary;
+    callback open-accounts();
     callback toggle-autostart();
     callback toggle-notify();
     callback theme-selected(int);
@@ -195,42 +197,45 @@ export component SettingsPage inherits VerticalLayout {
         }
 
         Group {
-            label: "Providers";
-            for p[i] in root.providers: VerticalLayout {
-                if i > 0: Divider { inset: Theme.gutter + Theme.icon + Theme.space-12; }
-                Rectangle {
-                    min-height: Theme.row-height-2;
-                    background: provider-touch.pressed ? Theme.press : provider-touch.has-hover ? Theme.hover : transparent;
-                    animate background { duration: Theme.motion-hover; easing: ease; }
-                    HorizontalLayout {
-                        padding-left: Theme.gutter;
-                        padding-right: Theme.gutter;
-                        spacing: Theme.space-12;
-                        VerticalLayout {
-                            alignment: center;
-                            LogoGlyph {
-                                logo: p.logo;
-                                initial: p.initial;
-                                size: Theme.icon;
-                                tint: p.enabled ? Brand.tint(p.logo) : Theme.text-dim;
-                            }
-                        }
-                        RowText { title: p.name; detail: p.state; }
-                        VerticalLayout {
-                            alignment: center;
-                            Switch {
-                                on: p.enabled;
-                                hot: provider-touch.has-hover;
-                                label: "Show " + p.name;
-                                toggled => { root.toggle-provider(i); }
-                            }
-                        }
+            label: "Accounts";
+            Rectangle {
+                min-height: Theme.row-height;
+                background: accounts-touch.pressed ? Theme.press : accounts-touch.has-hover ? Theme.hover : transparent;
+                animate background { duration: Theme.motion-hover; easing: ease; }
+                accessible-role: button;
+                accessible-label: "Accounts, " + root.accounts-summary;
+                accessible-action-default => { root.open-accounts(); }
+                HorizontalLayout {
+                    padding-left: Theme.gutter;
+                    padding-right: Theme.gutter;
+                    spacing: Theme.space-12;
+                    Text {
+                        text: "Manage accounts";
+                        color: Theme.text;
+                        font-family: Theme.font-family;
+                        font-size: Theme.font-body;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
                     }
-                    provider-touch := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => { root.toggle-provider(i); }
+                    Text {
+                        text: root.accounts-summary;
+                        color: Theme.text-secondary;
+                        font-family: Theme.font-family;
+                        font-size: Theme.font-meta;
+                        vertical-alignment: center;
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        Image {
+                            source: @image-url("../icons/lucide-chevron-right.svg");
+                            colorize: Theme.text-dim;
+                            width: Theme.icon;
+                            height: Theme.icon;
+                            accessible-role: none;
+                        }
                     }
                 }
+                accounts-touch := TouchArea { mouse-cursor: pointer; clicked => { root.open-accounts(); } }
             }
         }
 

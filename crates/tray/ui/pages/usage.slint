@@ -12,7 +12,7 @@
 
 import { Theme, Motion } from "../theme.slint";
 import { Logo, LogoGlyph, Brand } from "../components/logo.slint";
-import { Card, Divider, Button, SectionLabel } from "../components/controls.slint";
+import { Card, Chip, Divider, Button, SectionLabel } from "../components/controls.slint";
 import { UsageCardData, UsageLineData, ProviderRowData } from "../model.slint";
 
 // Colour by how much is left: green (bars) or ink (words) while there is
@@ -21,7 +21,7 @@ global Tone {
     public pure function ink(tone: int) -> color {
         return tone == 1 ? Theme.bar-low : tone == 2 ? Theme.bar-hot : Theme.text;
     }
-    // A bar shows what is used.
+    // A bar's colour; its length is what is left (or used, per Settings).
     public pure function used(tone: int) -> color {
         return tone == 1 ? Theme.bar-low : tone == 2 ? Theme.bar-hot : Theme.bar-used;
     }
@@ -138,6 +138,7 @@ component ValueLine inherits HorizontalLayout {
 // Every provider that is enabled but not connected, in one card.
 component OfflineCard inherits Card {
     in property <[UsageCardData]> cards;
+    in property <string> title;
     callback add-account();
     VerticalLayout {
         padding: Theme.gutter;
@@ -149,14 +150,14 @@ component OfflineCard inherits Card {
         VerticalLayout {
             spacing: Theme.space-8;
             alignment: start;
-            SectionLabel { text: "Not connected"; }
+            SectionLabel { text: root.title; }
             VerticalLayout {
                 spacing: Theme.space-16;
                 alignment: start;
                 for c in root.cards: HorizontalLayout {
                     spacing: Theme.space-12;
                     accessible-role: text;
-                    accessible-label: c.name + ", not connected. " + c.error;
+                    accessible-label: c.name + ". " + c.error + ". " + c.hint;
                     VerticalLayout {
                         alignment: start;
                         padding-top: Theme.space-2;
@@ -180,6 +181,8 @@ component OfflineCard inherits Card {
                         }
                         // One sentence per provider (the model says it once).
                         Text {
+                            // A set width, so the wrapped height is measured in full.
+                            width: Theme.popup-width - 4 * Theme.gutter - Theme.icon - Theme.space-12;
                             text: c.hint != "" ? c.hint : c.error;
                             color: Theme.text-secondary;
                             font-family: Theme.font-family;
@@ -190,30 +193,34 @@ component OfflineCard inherits Card {
                 }
             }
         }
-        HorizontalLayout {
+        // On the names' edge: icon + 12. Nothing to fix while they are only being checked.
+        if root.title != "Checking": HorizontalLayout {
             alignment: start;
+            padding-left: Theme.icon + Theme.space-12;
             Button {
-                text: "How to connect";
+                text: "Open Add account";
                 clicked => { root.add-account(); }
             }
         }
     }
 }
 
-// One provider on the home list. Closed: its logo, the name (and a status
-// word when there is news), and the tightest limit as a bar of what is
-// used with the time until it resets. Open: every limit, the plan and
-// today's tokens, inside the same row. The summary opens and closes it.
+// One provider on the home list. Closed: its logo, the name and plan, which
+// limit is tightest and when it resets, a bar, and its number as the
+// headline in the right column. Open: every limit and today's tokens,
+// inside the same row. The summary opens and closes it.
 component ProviderRow inherits VerticalLayout {
     in property <ProviderRowData> item;
     in property <UsageCardData> card;
     in property <bool> open: false;
     callback toggled();
     callback copy-reset(string);
+    callback pin();
+    // Used up: gone until the window resets. Dimmed, no bar, says when it is back.
+    property <bool> gone: root.item.group == 3;
 
     Rectangle {
-        background: touch.pressed ? Theme.press : touch.has-hover ? Theme.hover : transparent;
-        animate background { duration: Theme.motion-hover; easing: ease; }
+        // No hover or press fill: the row stays flat; only the chevron reacts.
         accessible-role: button;
         accessible-label: root.item.a11y + (root.open ? ". Open; click to close." : ". Click to show every limit.");
         accessible-action-default => { root.toggled(); }
@@ -230,29 +237,34 @@ component ProviderRow inherits VerticalLayout {
             VerticalLayout {
                 alignment: center;
                 LogoGlyph {
+                    opacity: root.gone ? 0.4 : 1;
                     logo: root.item.logo;
                     initial: root.item.initial;
                     size: Theme.logo-large;
                     tint: Brand.tint(root.item.logo);
                 }
             }
+            // The name, which limit and when it resets, then its bar.
             VerticalLayout {
                 alignment: center;
-                spacing: Theme.space-8;
+                spacing: Theme.space-2;
                 horizontal-stretch: 1;
                 HorizontalLayout {
                     spacing: Theme.space-8;
                     Text {
                         text: root.item.name;
-                        color: Theme.text;
+                        color: root.gone ? Theme.text-secondary : Theme.text;
                         font-family: Theme.font-family;
                         font-size: Theme.font-title;
                         letter-spacing: Theme.tracking-title;
                         font-weight: Theme.weight-medium;
                         vertical-alignment: center;
-                        overflow: elide;
+                        // The name never shortens; the status word gives way first.
+                        min-width: self.preferred-width;
                     }
-                    // Only when there is news; most rows have none.
+                    if root.item.plan != "": Chip { text: root.item.plan; }
+                    if root.item.beta: Chip { text: "Beta"; }
+                    // Only when no section heading says it (a pinned row, older data).
                     if root.item.status != "": Text {
                         text: root.item.status;
                         color: root.item.status-tone == 2 ? Theme.bar-hot : root.item.status-tone == 1 ? Theme.bar-low : Theme.text-secondary;
@@ -260,38 +272,60 @@ component ProviderRow inherits VerticalLayout {
                         font-size: Theme.font-meta;
                         font-weight: Theme.weight-medium;
                         vertical-alignment: center;
-                    }
-                    Rectangle { horizontal-stretch: 1; }
-                }
-                HorizontalLayout {
-                    spacing: Theme.space-12;
-                    VerticalLayout {
+                        overflow: elide;
+                        min-width: 0px;
                         horizontal-stretch: 1;
-                        alignment: center;
+                    }
+                    if root.item.status == "": Rectangle { horizontal-stretch: 1; }
+                }
+                Text {
+                    text: root.item.detail;
+                    color: root.gone ? Theme.bar-hot : Theme.text-secondary;
+                    font-family: Theme.font-family;
+                    font-size: Theme.font-meta;
+                    overflow: elide;
+                }
+                // No bar when there is nothing to fill: used up (the line
+                // above says when it is back) or no current window.
+                if !root.gone && root.item.figure-note != "": VerticalLayout {
+                    padding-top: Theme.space-8 - Theme.space-2;
+                    Rectangle {
+                        height: Theme.bar-height;
+                        border-radius: Theme.bar-height / 2;
+                        background: Theme.track;
+                        clip: true;
                         Rectangle {
-                            height: Theme.bar-height;
+                            x: 0;
+                            width: root.item.fill <= 0 ? 0px : max(Theme.bar-height, parent.width * min(root.item.fill, 1));
+                            height: 100%;
                             border-radius: Theme.bar-height / 2;
-                            background: Theme.track;
-                            clip: true;
-                            Rectangle {
-                                x: 0;
-                                width: root.item.fill <= 0 ? 0px : max(Theme.bar-height, parent.width * min(root.item.fill, 1));
-                                height: 100%;
-                                border-radius: Theme.bar-height / 2;
-                                background: Tone.used(root.item.tone);
-                                animate width { duration: Theme.motion-fill; easing: Motion.ease-out; }
-                            }
+                            background: Tone.used(root.item.tone);
+                            animate width { duration: Theme.motion-fill; easing: Motion.ease-out; }
                         }
                     }
-                    Text {
-                        width: Theme.figure-width;
-                        text: root.item.time;
-                        color: Theme.text-secondary;
-                        font-family: Theme.font-family;
-                        font-size: Theme.font-meta;
-                        horizontal-alignment: right;
-                        vertical-alignment: center;
-                    }
+                }
+            }
+            // The number you opened Quota for, in one column down the list:
+            // the same size and weight as the name, so the row reads quietly.
+            VerticalLayout {
+                min-width: Theme.figure-width;
+                alignment: center;
+                spacing: 0px;
+                Text {
+                    text: root.item.figure;
+                    color: root.gone || root.item.tone == 2 ? Theme.bar-hot : root.item.tone == 1 ? Theme.bar-low : Theme.text;
+                    font-family: Theme.font-family;
+                    font-size: Theme.font-title;
+                    letter-spacing: Theme.tracking-title;
+                    font-weight: Theme.weight-medium;
+                    horizontal-alignment: right;
+                }
+                if root.item.figure-note != "": Text {
+                    text: root.item.figure-note;
+                    color: Theme.text-secondary;
+                    font-family: Theme.font-family;
+                    font-size: Theme.font-meta;
+                    horizontal-alignment: right;
                 }
             }
             VerticalLayout {
@@ -325,12 +359,21 @@ component ProviderRow inherits VerticalLayout {
         }
         for line in root.card.lines: VerticalLayout {
             spacing: Theme.space-8;
-            if line.header != "": SectionLabel { text: line.header; }
+            if line.header != "" && line.header != root.item.plan: SectionLabel { text: line.header; }
             if line.kind == 0: LimitLine {
                 line: line;
                 copy-reset(t) => { root.copy-reset(t); }
             }
             if line.kind != 0: ValueLine { line: line; }
+        }
+        // The one place to pin: a quiet action at the end of the open row.
+        HorizontalLayout {
+            alignment: start;
+            Button {
+                text: root.item.pinned ? "Unpin" : "Pin to top";
+                icon: @image-url("../icons/lucide-pin.svg");
+                clicked => { root.pin(); }
+            }
         }
     }
 }
@@ -349,7 +392,7 @@ component EmptyHome inherits VerticalLayout {
         font-weight: Theme.weight-strong;
     }
     Text {
-        text: "Quota reads the sign-in each AI coding tool already keeps on this PC. Sign in to Claude Code, Codex, Cursor, Copilot or OpenRouter, and its limits show up here.";
+        text: "Quota reads a sign-in only after you connect it. Choose Add account, pick a tool you use, and choose Connect. Its limits show up here.";
         color: Theme.text-secondary;
         font-family: Theme.font-family;
         font-size: Theme.font-body;
@@ -371,12 +414,14 @@ component EmptyHome inherits VerticalLayout {
 export component UsagePage inherits VerticalLayout {
     in property <[UsageCardData]> cards;
     in property <[UsageCardData]> offline;
+    in property <string> offline-title;
     in property <[ProviderRowData]> rows;
     in property <bool> show-empty: false;
     // The open row, or -1. Row i shows card i (Rust keeps them in step).
     in-out property <int> open-row: -1;
     callback add-account();
     callback copy-reset(string);
+    callback toggle-pin(string);
 
     if root.show-empty: EmptyHome {
         add-account => { root.add-account(); }
@@ -411,12 +456,29 @@ export component UsagePage inherits VerticalLayout {
             if root.rows.length > 0: Card {
                 VerticalLayout {
                     for row[i] in root.rows: VerticalLayout {
+                        property <bool> new-group: i == 0 || root.rows[i - 1].group != row.group;
+                        // A heading where the section changes. A first section of
+                        // plain "On track" rows needs none.
+                        if new-group && (i > 0 || row.group != 2): HorizontalLayout {
+                            padding-left: Theme.gutter;
+                            padding-right: Theme.gutter;
+                            padding-top: i == 0 ? Theme.space-12 : Theme.space-16;
+                            padding-bottom: Theme.space-4;
+                            Text {
+                                text: row.group == 0 ? "Pinned" : row.group == 1 ? "Running out" : row.group == 2 ? "On track" : "Used up";
+                                color: row.group == 3 ? Theme.bar-hot : Theme.text-secondary;
+                                font-family: Theme.font-family;
+                                font-size: Theme.font-meta;
+                                font-weight: Theme.weight-medium;
+                            }
+                        }
                         // Dividers start at the name's edge: gutter + logo + 12.
-                        if i > 0: Divider { inset: Theme.gutter + Theme.logo-large + Theme.space-12; }
+                        if !new-group: Divider { inset: Theme.gutter + Theme.logo-large + Theme.space-12; }
                         ProviderRow {
                             item: row;
                             card: root.cards[i];
                             open: root.open-row == i;
+                            pin => { root.toggle-pin(row.id); }
                             toggled => { root.open-row = root.open-row == i ? -1 : i; }
                             copy-reset(t) => { root.copy-reset(t); }
                         }
@@ -425,6 +487,7 @@ export component UsagePage inherits VerticalLayout {
             }
             if root.offline.length > 0: OfflineCard {
                 cards: root.offline;
+                title: root.offline-title;
                 add-account => { root.add-account(); }
             }
         }

@@ -16,6 +16,8 @@ import { Logo } from "components/logo.slint";
 import { IconButton, MenuItem, MenuSeparator, Button } from "components/controls.slint";
 import { UsagePage } from "pages/usage.slint";
 import { ConnectPage } from "pages/connect.slint";
+import { IntroPage } from "pages/intro.slint";
+import { BrandBlock } from "components/brand.slint";
 import { SettingsPage } from "pages/settings.slint";
 import { UsageCardData, ProviderRowData, ConnectorData, ProviderToggleData } from "model.slint";
 
@@ -35,7 +37,8 @@ export component Popup inherits Window {
     changed content-height => { root.resized(); }
     out property <length> content-height: max(column.preferred-height,
         root.menu-open ? root.menu-height + Theme.footer-height + Theme.gutter : 0px,
-        root.about-open ? about-col.preferred-height : 0px);
+        root.about-open ? about-col.preferred-height : 0px,
+        root.quit-open ? quit-col.preferred-height : 0px);
     in property <length> max-body-height: 520px;
     // Full work-area height. Add account uses it so its action stays on screen.
     in property <length> window-limit: 800px;
@@ -47,6 +50,8 @@ export component Popup inherits Window {
     in property <[UsageCardData]> cards;
     // The providers that are not connected, under the list.
     in property <[UsageCardData]> offline;
+    // Their heading: "Checking" or "Needs attention".
+    in property <string> offline-title: "Needs attention";
     // The open row, or -1.
     in-out property <int> open-row: -1;
     // Nothing connected yet: the welcome.
@@ -56,13 +61,21 @@ export component Popup inherits Window {
     // Add account
     in property <[ConnectorData]> connectors;
     in-out property <bool> connect-open: false;
+    in-out property <bool> intro-open: false;
+    callback intro-finished();
     in property <bool> welcome: false;
     in property <string> connect-summary;
     // Preview opens one Add account row. The live popup leaves this at -1.
     in property <int> connect-start: -1;
     callback connect-opened();
+    // The user left Connect an account (back or Esc). Rust remembers that.
+    callback connect-dismissed();
     callback check-again();
+    callback toggle-pin(string);
     callback open-link(string);
+    callback connect-provider(string);
+    callback disconnect-provider(string);
+    callback sign-in(string);
     // Settings
     in-out property <bool> settings-open: false;
     in property <bool> autostart;
@@ -83,7 +96,7 @@ export component Popup inherits Window {
     callback toggle-provider(int);
     callback open-config();
     // A full page (Add account or Settings) replaces the home.
-    property <bool> page-open: root.connect-open || root.settings-open;
+    property <bool> page-open: root.connect-open || root.settings-open || root.intro-open;
     in property <string> footer;
     in property <string> theme-label;
 
@@ -91,14 +104,20 @@ export component Popup inherits Window {
     // Copies a reset time. Does not change the provider.
     callback copy-reset(string);
     callback refresh();
-    callback copy-summary();
     callback cycle-theme();
-    callback quit();
     callback open-sponsor();
     callback close-popup();
+    // Quit, from the tray icon's right-click menu: asked here, in Quota's
+    // own style, with buttons that say what they do.
+    callback quit-confirmed();
+    callback quit-cancelled();
 
     in-out property <bool> menu-open: false;
     in-out property <bool> about-open: false;
+    in-out property <bool> quit-open: false;
+    // Opened only to ask (Quit in the tray menu): the popup is just the
+    // question, no page behind it.
+    in property <bool> quit-only: false;
     // Set by Rust right after the window is shown: the content rises into
     // place (no movement with reduce-motion, and none in the preview).
     in property <bool> shown: false;
@@ -111,7 +130,7 @@ export component Popup inherits Window {
     // right, back from the left. The old page goes at once. Opening the menu
     // or About is a separate, smaller move. Each starts hidden for one
     // frame, then animates out of that state.
-    property <int> page-key: root.connect-open ? 10 : root.settings-open ? 11 : 0;
+    property <int> page-key: root.intro-open ? 9 : root.connect-open ? 10 : root.settings-open ? 11 : 0;
     property <int> last-key: 0;
     property <length> enter-from: 0px;
     property <bool> page-in: true;
@@ -144,24 +163,31 @@ export component Popup inherits Window {
         }
     ]
 
-    // The menu: 8 items, 2 separators, 4px padding.
-    property <length> menu-height: 8 * Theme.control-height + 2 * (2 * Theme.space-4 + 1px) + 2 * Theme.space-4;
+    // The menu: 7 items, 2 separators, 4px padding.
+    property <length> menu-height: 7 * Theme.control-height + 2 * (2 * Theme.space-4 + 1px) + 2 * Theme.space-4;
+
+    // Esc: back one level, or close. Rust calls this for every Esc the
+    // window receives, wherever Slint's own focus is.
+    public function escape() {
+        if root.quit-open {
+            root.quit-cancelled();
+        } else if root.intro-open {
+            root.intro-finished();
+        } else if root.menu-open || root.about-open || root.page-open || root.open-row >= 0 {
+            if root.connect-open { root.connect-dismissed(); }
+            root.connect-open = false;
+            root.settings-open = false;
+            root.open-row = -1;
+            root.menu-open = false;
+            root.about-open = false;
+        } else {
+            root.close-popup();
+        }
+    }
 
     forward-focus: keys;
     keys := FocusScope {
         key-pressed(event) => {
-            if event.text == Key.Escape {
-                if root.menu-open || root.about-open || root.page-open || root.open-row >= 0 {
-                    root.connect-open = false;
-                    root.settings-open = false;
-                    root.open-row = -1;
-                    root.menu-open = false;
-                    root.about-open = false;
-                } else {
-                    root.close-popup();
-                }
-                return accept;
-            }
             if event.text == "r" || event.text == "R" || event.text == Key.F5 { root.refresh(); return accept; }
             if event.text == "t" || event.text == "T" { root.cycle-theme(); return accept; }
             reject
@@ -177,12 +203,24 @@ export component Popup inherits Window {
         height: root.height;
         background: Theme.backdrop;
     }
-
     column := VerticalLayout {
         y: root.shown ? 0 : Theme.shift-intro;
         animate y { duration: Theme.motion-intro; easing: Motion.ease-out; }
 
-        if root.connect-open: Rectangle {
+        if !root.quit-only && root.intro-open: Rectangle {
+            height: intro.preferred-height;
+            opacity: root.enter-opacity;
+            intro := IntroPage {
+                x: root.enter-x;
+                width: parent.width;
+                active: root.intro-open && root.shown;
+                still: root.still;
+                version: root.app-version;
+                finished => { root.intro-finished(); }
+            }
+        }
+
+        if !root.quit-only && root.connect-open: Rectangle {
             height: connect.preferred-height;
             opacity: root.enter-opacity;
             connect := ConnectPage {
@@ -192,15 +230,19 @@ export component Popup inherits Window {
                 window-limit: root.window-limit;
                 connectors: root.connectors;
                 welcome: root.welcome;
+                stage-rows: root.welcome && root.page-in;
                 summary: root.connect-summary;
                 start-row: root.connect-start;
                 check-again => { root.check-again(); }
                 open-link(url) => { root.open-link(url); }
-                done => { root.connect-open = false; }
+                connect-provider(id) => { root.connect-provider(id); }
+                disconnect-provider(id) => { root.disconnect-provider(id); }
+                sign-in(id) => { root.sign-in(id); }
+                done => { root.connect-dismissed(); root.connect-open = false; }
             }
         }
 
-        if !root.connect-open: Rectangle {
+        if !root.quit-only && !root.connect-open && !root.intro-open: Rectangle {
             height: min(body.preferred-height, root.max-body-height);
             flick := Flickable {
                 width: parent.width;
@@ -218,6 +260,12 @@ export component Popup inherits Window {
                         reset-index: root.reset-index;
                         poll-index: root.poll-index;
                         poll-note: root.poll-note;
+                        accounts-summary: root.connect-summary;
+                        open-accounts => {
+                            root.settings-open = false;
+                            root.connect-open = true;
+                            root.connect-opened();
+                        }
                         providers: root.provider-toggles;
                         toggle-autostart => { root.toggle-autostart(); }
                         toggle-notify => { root.toggle-notify(); }
@@ -232,10 +280,12 @@ export component Popup inherits Window {
                     if !root.page-open: UsagePage {
                         cards: root.cards;
                         offline: root.offline;
+            offline-title: root.offline-title;
                         rows: root.rows;
                         show-empty: root.show-empty;
                         open-row <=> root.open-row;
                         copy-reset(t) => { root.copy-reset(t); }
+                        toggle-pin(id) => { root.toggle-pin(id); }
                         add-account => {
                             root.connect-open = true;
                             root.connect-opened();
@@ -247,7 +297,7 @@ export component Popup inherits Window {
 
         // Footer: status on the gutter, then copy and the menu. Add account
         // ends in its own action, so the bar hides there.
-        if !root.connect-open: Rectangle {
+        if !root.quit-only && !root.connect-open && !root.intro-open: Rectangle {
             height: Theme.footer-height;
             Rectangle {
                 y: 0;
@@ -275,11 +325,6 @@ export component Popup inherits Window {
                             text: "Refresh";
                             quiet: true;
                             clicked => { root.refresh(); }
-                        }
-                        if !root.page-open && !root.show-empty: IconButton {
-                            icon: @image-url("icons/lucide-copy.svg");
-                            label: "Copy summary";
-                            clicked => { root.copy-summary(); }
                         }
                         IconButton {
                             icon: @image-url("icons/lucide-ellipsis.svg");
@@ -317,14 +362,12 @@ export component Popup inherits Window {
         property <length> parent-y: parent.height - self.height - Theme.footer-height - Theme.space-4;
         width: Theme.menu-width;
         height: root.menu-height;
-        // Shadow: stacked translucent outlines (no blur in the software
-        // renderer), a little lower than the menu.
-        for d in [6, 3]: Rectangle {
-            x: -d * 1px;
-            y: -d * 1px + Theme.space-2;
-            width: parent.width + 2 * d * 1px;
-            height: parent.height + 2 * d * 1px;
-            border-radius: Theme.radius-menu + d * 1px;
+        // Shadow: stacked translucent copies (no blur in the software
+        // renderer), only below the menu. Outlines on every side drew a hard
+        // black line over the top row.
+        for d in [4, 2]: Rectangle {
+            y: d * 1px;
+            border-radius: Theme.radius-menu;
             background: Theme.shadow;
         }
         Rectangle {
@@ -336,15 +379,16 @@ export component Popup inherits Window {
         VerticalLayout {
             padding: Theme.space-4;
             MenuItem { text: "Refresh"; hint: "R"; clicked => { root.menu-open = false; root.refresh(); } }
-            MenuItem { text: "Copy summary"; clicked => { root.menu-open = false; root.copy-summary(); } }
-            MenuItem { text: "Add account…"; clicked => { root.menu-open = false; root.settings-open = false; root.connect-open = true; root.connect-opened(); } }
-            MenuItem { text: "Settings…"; clicked => { root.menu-open = false; root.connect-open = false; root.settings-open = true; root.settings-opened(); } }
+            MenuItem { text: "Add account"; clicked => { root.menu-open = false; root.settings-open = false; root.connect-open = true; root.connect-opened(); } }
+            MenuItem { text: "Settings"; clicked => { root.menu-open = false; root.connect-open = false; root.settings-open = true; root.settings-opened(); } }
             MenuItem { text: "Theme"; hint: root.theme-label; clicked => { root.cycle-theme(); } }
             MenuSeparator { }
-            MenuItem { text: "Sponsor Quota…"; clicked => { root.menu-open = false; root.open-sponsor(); } }
+            MenuItem { text: "Sponsor Quota"; clicked => { root.menu-open = false; root.open-sponsor(); } }
             MenuItem { text: "About Quota"; clicked => { root.menu-open = false; root.about-in = false; root.about-open = true; } }
             MenuSeparator { }
-            MenuItem { text: "Quit"; clicked => { root.quit(); } }
+            // A flyout closes; it does not quit. Quitting is in the tray
+            // icon's right-click menu, and asks first.
+            MenuItem { text: "Close"; hint: "Esc"; clicked => { root.menu-open = false; root.close-popup(); } }
         }
     }
 
@@ -364,50 +408,61 @@ export component Popup inherits Window {
         about-col := VerticalLayout {
             alignment: center;
             padding: Theme.space-24;
-            spacing: Theme.space-4;
-            Text {
-                text: "Quota";
-                color: Theme.text;
-                font-family: Theme.font-family;
-                font-size: Theme.font-display;
-                letter-spacing: Theme.tracking-display;
-                font-weight: Theme.weight-strong;
-                horizontal-alignment: center;
+            // Built only while open. Hidden content would still set the
+            // window's minimum height and stretch shorter pages, such as
+            // the welcome, past the screen's edge.
+            if root.about-open: VerticalLayout {
+                // The same block as the welcome, 24 above the buttons.
+                spacing: 0px;
+                BrandBlock { version: root.app-version; }
+                VerticalLayout {
+                    padding-top: Theme.space-24;
+                    HorizontalLayout {
+                        alignment: center;
+                        spacing: Theme.space-8;
+                        Button { text: "Close"; primary: true; clicked => { root.about-open = false; } }
+                        Button { text: "Sponsor Quota"; clicked => { root.open-sponsor(); } }
+                    }
+                }
             }
-            Text {
-                text: "Version " + root.app-version;
-                color: Theme.text-secondary;
-                font-family: Theme.font-family;
-                font-size: Theme.font-meta;
-                horizontal-alignment: center;
-            }
-            VerticalLayout {
-                padding-top: Theme.space-16;
-                spacing: Theme.space-4;
+        }
+    }
+
+    // Quit: a modal like About, over everything. Cancel comes back to where
+    // you were; clicking away from the popup closes it, which also cancels.
+    quit := Rectangle {
+        visible: root.quit-open;
+        background: Theme.backdrop;
+        // Swallows clicks so the page under it cannot be pressed.
+        TouchArea { enabled: root.quit-open; }
+        quit-col := VerticalLayout {
+            alignment: center;
+            padding: Theme.space-24;
+            // Straight on the popup, like About: the popup is the frame.
+            // Built only while open, so it never sets the window's height.
+            if root.quit-open: VerticalLayout {
+                spacing: Theme.space-8;
                 Text {
-                    text: "AI coding limits and token use, on this PC only.";
+                    text: "Quit Quota?";
                     color: Theme.text;
                     font-family: Theme.font-family;
-                    font-size: Theme.font-body;
-                    horizontal-alignment: center;
-                    wrap: word-wrap;
+                    font-size: Theme.font-title;
+                    letter-spacing: Theme.tracking-title;
+                    font-weight: Theme.weight-strong;
                 }
                 Text {
-                    text: "Reads your tool sign-ins on this PC only—no account, no server, no telemetry.";
+                    text: "Your limits stop updating and Quota leaves the tray. Open it from the Start menu to bring it back.";
                     color: Theme.text-secondary;
                     font-family: Theme.font-family;
-                    font-size: Theme.font-meta;
-                    horizontal-alignment: center;
+                    font-size: Theme.font-body;
                     wrap: word-wrap;
                 }
-            }
-            VerticalLayout {
-                padding-top: Theme.space-24;
                 HorizontalLayout {
-                    alignment: center;
+                    padding-top: Theme.space-16;
                     spacing: Theme.space-8;
-                    Button { text: "Close"; primary: true; clicked => { root.about-open = false; } }
-                    Button { text: "Sponsor Quota"; clicked => { root.open-sponsor(); } }
+                    alignment: end;
+                    Button { text: "Cancel"; clicked => { root.quit-cancelled(); } }
+                    Button { text: "Quit Quota"; primary: true; clicked => { root.quit-confirmed(); } }
                 }
             }
         }

@@ -1,7 +1,6 @@
 //! `quota-tray --doctor`: machine-readable health for agents and CI (pstack verify).
 
 use quota_core::config::Config;
-use quota_core::providers::detect;
 use quota_core::snapshot::Snapshot;
 use quota_core::time;
 use serde::Serialize;
@@ -15,7 +14,6 @@ struct Doctor {
     experiments: quota_core::config::Experiments,
     paths: Paths,
     snapshot: SnapshotSummary,
-    tools: Vec<ToolRow>,
     accounts: Vec<AccountRow>,
 }
 
@@ -32,15 +30,6 @@ struct SnapshotSummary {
     connected_count: usize,
     stale_count: usize,
     age_secs: Option<i64>,
-}
-
-#[derive(Serialize)]
-struct ToolRow {
-    id: &'static str,
-    name: &'static str,
-    installed: bool,
-    metered: bool,
-    status: &'static str,
 }
 
 #[derive(Serialize)]
@@ -73,17 +62,7 @@ fn build() -> Doctor {
     let age_secs = (snap.fetched_at > 0).then(|| now.saturating_sub(snap.fetched_at));
     let connected = snap.providers.iter().filter(|p| !p.is_unavailable()).count();
     let stale = snap.providers.iter().filter(|p| p.stale).count();
-    let tools = detect::scan()
-        .into_iter()
-        .map(|t| ToolRow {
-            id: t.id,
-            name: t.name,
-            installed: t.installed,
-            metered: t.provider.is_some(),
-            status: t.status(),
-        })
-        .collect();
-    let accounts = crate::model::connectors(&snap, Some(&cfg.enabled_providers))
+    let accounts = crate::model::connectors(&snap, Some(&cfg.enabled_providers), &crate::model::Probe::NONE)
         .into_iter()
         .map(|c| AccountRow {
             id: c.id.to_string(),
@@ -110,7 +89,6 @@ fn build() -> Doctor {
             stale_count: stale,
             age_secs,
         },
-        tools,
         accounts,
     }
 }
